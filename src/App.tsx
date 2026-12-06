@@ -16,6 +16,7 @@ import { useReminders } from './components/useReminders';
 import { useSession } from './components/useSession';
 import { ReminderDialog, TimerBar } from './components/SessionUi';
 import { cx } from './components/ui';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { useSync } from './sync';
 
 type Tab = 'day' | 'week' | 'work' | 'lab' | 'vdm' | 'stats' | 'settings';
@@ -83,6 +84,7 @@ export function App() {
             ☁ {{ idle: 'Синхронізовано', syncing: 'Синхронізація…', 'needs-auth': 'Увійти в Google', offline: 'Офлайн', error: 'Помилка синхронізації', off: '' }[sync.status]}
           </button>
         )}
+        <ErrorBoundary key={tab}>
         {tab === 'day' && <DayView date={date} setDate={setDate} onOpen={setOcc} onNew={() => setForm({})} />}
         {tab === 'week' && <WeekView date={date} setDate={setDate} onOpen={setOcc} goDay={goDay} />}
         {tab === 'work' && <WorkView onOpen={setOcc} onNew={() => setForm({ category: 'work' })} onOpenSettings={() => setTab('settings')} />}
@@ -90,6 +92,7 @@ export function App() {
         {tab === 'vdm' && <VdmView />}
         {tab === 'stats' && <Suspense fallback={<div className="p-8 text-center text-slate-400">Завантаження…</div>}><StatsView /></Suspense>}
         {tab === 'settings' && <SettingsView />}
+        </ErrorBoundary>
       </main>
 
       {tab !== 'settings' && tab !== 'stats' && tab !== 'work' && tab !== 'lab' && tab !== 'vdm' && (
