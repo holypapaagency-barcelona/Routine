@@ -1,6 +1,6 @@
 import { parseDoc, type SyncDoc } from './merge';
 
-const SCOPE = 'openid email https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/calendar.events';
+const SCOPE = 'openid email https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly';
 const FILE_NAME = 'routine-data.json';
 
 export type ErrKind = 'auth' | 'offline' | 'config' | 'notfound' | 'rate' | 'api';

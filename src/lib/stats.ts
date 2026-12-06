@@ -18,6 +18,7 @@ export interface Tally {
 export function tally(occs: Occurrence[]): Tally {
   const t = { scheduled: 0, done: 0, partial: 0, skipped: 0, pending: 0 };
   for (const o of occs) {
+    if (o.item.category === 'birthday') continue; // informational, not a task
     t.scheduled++;
     t[o.status]++;
   }

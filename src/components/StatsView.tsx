@@ -32,7 +32,7 @@ export function StatsView() {
     return countable(occurrences, td);
   }, [data, series, td]);
   const total = tally(range);
-  const cats = byCategory(range).map((c) => ({ name: categoryOf(c.category).label, color: categoryOf(c.category).color, pct: Math.round((c.tally.rate ?? 0) * 100), n: c.tally.scheduled }));
+  const cats = byCategory(range).filter((c) => c.tally.scheduled > 0).map((c) => ({ name: categoryOf(c.category).label, color: categoryOf(c.category).color, pct: Math.round((c.tally.rate ?? 0) * 100), n: c.tally.scheduled }));
   const hasData = total.scheduled > 0;
   const trendData = series.map((b) => ({ name: b.label, pct: b.pct, done: b.tally.done, total: b.tally.scheduled }));
 

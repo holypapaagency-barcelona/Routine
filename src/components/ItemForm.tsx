@@ -5,12 +5,13 @@ import { WEEKDAYS_SHORT, isTimeStr, today } from '../lib/date';
 import { useStore } from '../store';
 import { Btn, Field, Modal, cx, inputCls } from './ui';
 
-type Kind = 'once' | 'daily' | 'weekdays' | 'interval';
+type Kind = 'once' | 'daily' | 'weekdays' | 'interval' | 'yearly';
 const KINDS: { id: Kind; label: string }[] = [
   { id: 'once', label: 'Одноразова' },
   { id: 'daily', label: 'Щодня' },
   { id: 'weekdays', label: 'За днями' },
   { id: 'interval', label: 'Кожні N днів' },
+  { id: 'yearly', label: 'Щороку' },
 ];
 const REMIND = [
   { v: '', label: 'Без нагадування' },

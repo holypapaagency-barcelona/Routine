@@ -17,7 +17,7 @@ const STATUSES: Status[] = ['pending', 'done', 'partial', 'skipped'];
 function validRecurrence(r: unknown): r is Recurrence {
   if (!r || typeof r !== 'object') return false;
   const x = r as Record<string, unknown>;
-  if (x.type === 'once' || x.type === 'daily') return true;
+  if (x.type === 'once' || x.type === 'daily' || x.type === 'yearly') return true;
   if (x.type === 'weekdays') return Array.isArray(x.days) && x.days.every((d) => Number.isInteger(d) && (d as number) >= 0 && (d as number) <= 6);
   if (x.type === 'interval') return Number.isInteger(x.every) && (x.every as number) >= 1;
   return false;
@@ -33,7 +33,8 @@ function validItem(i: unknown): i is Item {
     typeof x.durationMin === 'number' && x.durationMin >= 0 &&
     (x.remindBefore === null || typeof x.remindBefore === 'number') &&
     (x.updatedAt === undefined || typeof x.updatedAt === 'number') &&
-    (x.gcalId === undefined || typeof x.gcalId === 'string')
+    (x.gcalId === undefined || typeof x.gcalId === 'string') &&
+    (x.gcalCal === undefined || typeof x.gcalCal === 'string')
   );
 }
 

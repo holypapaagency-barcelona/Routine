@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { purgeCalendar, syncCalendar, type CalResult } from './lib/calendar';
+import { BIRTHDAYS_ID, isWritable, listCalendars, purgeCalendar, syncCalendar, type CalInfo, type CalResult } from './lib/calendar';
 import { addDays, today } from './lib/date';
 import { DriveError, getToken } from './lib/drive';
 import { savedClientId } from './lib/gate';
@@ -7,19 +7,21 @@ import { useStore } from './store';
 
 const KEY = 'routine.cal.v1';
 export type CalStatus = 'off' | 'idle' | 'syncing' | 'needs-auth' | 'offline' | 'error';
-interface Cfg { enabled: boolean; days: number; lastSync?: number }
+interface Cfg { enabled: boolean; days: number; lastSync?: number; /** extra calendars to read (besides primary) */ calendars: string[]; known: CalInfo[] }
 
 interface CalApi {
   status: CalStatus; message?: string; cfg: Cfg; last?: CalResult;
   enable(): void;
+  toggleCalendar(id: string): void;
+  refreshCalendars(): void;
   disable(purge: boolean): Promise<void>;
   setDays(n: number): void;
   syncNow(): void;
 }
 
 const load = (): Cfg => {
-  try { const c = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Cfg> | null; if (c) return { enabled: !!c.enabled, days: c.days === 14 || c.days === 60 ? c.days : 30, lastSync: c.lastSync }; } catch { /* ignore */ }
-  return { enabled: false, days: 30 };
+  try { const c = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Cfg> | null; if (c) return { enabled: !!c.enabled, days: c.days === 14 || c.days === 60 ? c.days : 30, lastSync: c.lastSync, calendars: Array.isArray(c.calendars) ? c.calendars : [], known: Array.isArray(c.known) ? c.known : [] }; } catch { /* ignore */ }
+  return { enabled: false, days: 30, calendars: [], known: [] };
 };
 
 const Ctx = createContext<CalApi | null>(null);
@@ -52,8 +54,17 @@ export function CalendarProvider({ children }: { children: ReactNode }) {
     try {
       await getToken(cid, interactive);
       const from = today();
+      // Refresh the calendar list on the first run so Birthdays are picked up automatically.
+      if (c.known.length === 0) {
+        const known = await listCalendars(cid);
+        const calendars = c.calendars.length ? c.calendars : known.filter((k) => k.id === BIRTHDAYS_ID).map((k) => k.id);
+        save({ known, calendars });
+        c.known = known; c.calendars = calendars;
+      }
+      const extra = cfgRef.current.calendars.map((id) => ({ id, writable: isWritable(cfgRef.current.known.find((k) => k.id === id)?.role) }));
       const d = dataRef.current;
-      const { result, actions } = await syncCalendar(cid, d.items, d.overrides, d.deleted, from, addDays(from, c.days));
+      const { result, actions } = await syncCalendar(cid, d.items, d.overrides, d.deleted, from, addDays(from, c.days), extra);
+      if (result.warn) setMessage(result.warn);
       for (const a of actions) {
         if (a.t === 'move') { move([a.occ], a.date, a.time); if (a.durationMin) patch(a.occ, { durationMin: a.durationMin }); }
         else if (a.t === 'skip') setOccStatus([a.occ], 'skipped');
@@ -77,7 +88,7 @@ export function CalendarProvider({ children }: { children: ReactNode }) {
     if (!cfg.enabled) return;
     const t = setTimeout(() => void run(), 4000);
     return () => clearTimeout(t);
-  }, [data.items, data.overrides, cfg.enabled, cfg.days, run]);
+  }, [data.items, data.overrides, cfg.enabled, cfg.days, cfg.calendars, run]);
 
   useEffect(() => {
     if (!cfg.enabled) return;
@@ -91,9 +102,15 @@ export function CalendarProvider({ children }: { children: ReactNode }) {
   const api = useMemo<CalApi>(() => ({
     status: cfg.enabled ? status : 'off', message, cfg, last,
     enable: () => { save({ enabled: true }); setStatus('idle'); void run(true); },
+    toggleCalendar: (id) => { const cur = cfgRef.current.calendars; save({ calendars: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id] }); },
+    refreshCalendars: () => {
+      const cid = savedClientId();
+      if (!cid) return;
+      void (async () => { try { save({ known: await listCalendars(cid) }); } catch (e) { setMessage(e instanceof Error ? e.message : 'Не вдалося отримати список календарів'); } })();
+    },
     disable: async (purge) => {
       const cid = savedClientId();
-      save({ enabled: false, lastSync: undefined }); setStatus('off'); setMessage(undefined);
+      save({ enabled: false, lastSync: undefined, known: [] }); setStatus('off'); setMessage(undefined);
       if (purge && cid) {
         try { await getToken(cid, false); await purgeCalendar(cid); }
         catch (e) { setMessage(e instanceof Error ? `Події не вдалося видалити: ${e.message}` : 'Події не вдалося видалити'); }

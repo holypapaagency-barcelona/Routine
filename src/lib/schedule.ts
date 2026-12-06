@@ -14,6 +14,8 @@ export function ruleHits(item: Item, date: DateStr): boolean {
       return date === item.startDate;
     case 'daily':
       return true;
+    case 'yearly':
+      return date.slice(5) === item.startDate.slice(5);
     case 'weekdays':
       return r.days.includes(weekday(date));
     case 'interval':

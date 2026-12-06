@@ -8,6 +8,8 @@ export type Status = 'pending' | 'done' | 'partial' | 'skipped';
 export type Recurrence =
   | { type: 'once' }
   | { type: 'daily' }
+  /** same month and day every year (birthdays, anniversaries) */
+  | { type: 'yearly' }
   /** days: 0 = Monday … 6 = Sunday */
   | { type: 'weekdays'; days: number[] }
   /** every N days counted from startDate */
@@ -30,6 +32,8 @@ export interface Item {
   updatedAt?: number;
   /** Google Calendar event id this one-off task was imported from (read-mirror, never pushed back). */
   gcalId?: string;
+  /** Calendar the event lives in; absent = primary. */
+  gcalCal?: string;
 }
 
 /** Per-occurrence correction, keyed by item + ORIGINAL (rule-generated) date. */
@@ -76,6 +80,7 @@ export const CATEGORIES: { id: string; label: string; color: string }[] = [
   { id: 'study', label: 'Навчання', color: '#f59e0b' },
   { id: 'home', label: 'Дім', color: '#0ea5e9' },
   { id: 'personal', label: 'Особисте', color: '#ec4899' },
+  { id: 'birthday', label: 'Дні народження', color: '#f43f5e' },
 ];
 export const categoryOf = (id: string) =>
   CATEGORIES.find((c) => c.id === id) ?? { id, label: id, color: '#64748b' };
