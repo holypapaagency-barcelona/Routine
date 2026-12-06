@@ -5,6 +5,8 @@ import { DayView } from './components/DayView';
 import { WeekView } from './components/WeekView';
 import { MonthView } from './components/MonthView';
 import { WorkView } from './components/WorkView';
+import { LabView } from './components/LabView';
+import { useLab } from './lab';
 const StatsView = lazy(() => import('./components/StatsView').then((m) => ({ default: m.StatsView })));
 import { SettingsView } from './components/SettingsView';
 import { ItemForm } from './components/ItemForm';
@@ -13,12 +15,13 @@ import { useReminders } from './components/useReminders';
 import { cx } from './components/ui';
 import { useSync } from './sync';
 
-type Tab = 'day' | 'week' | 'month' | 'work' | 'stats' | 'settings';
+type Tab = 'day' | 'week' | 'month' | 'work' | 'lab' | 'stats' | 'settings';
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'day', label: 'День', icon: '☀️' },
   { id: 'week', label: 'Тиждень', icon: '🗓️' },
   { id: 'month', label: 'Місяць', icon: '📅' },
   { id: 'work', label: 'Work', icon: '💼' },
+  { id: 'lab', label: 'Laboratory', icon: '🧪' },
   { id: 'stats', label: 'Графіки', icon: '📈' },
   { id: 'settings', label: 'Ще', icon: '⚙️' },
 ];
@@ -30,6 +33,7 @@ export function App() {
   const [form, setForm] = useState<{ id?: string; category?: string } | null>(null);
   const { toasts, dismiss } = useReminders();
   const sync = useSync();
+  const lab = useLab();
 
   // Rolls "today" over after midnight if the app stayed open.
   useEffect(() => {
@@ -41,7 +45,7 @@ export function App() {
     return () => clearInterval(iv);
   }, []);
 
-  // Desktop shortcuts: 1-6 tabs, N new, T today.
+  // Desktop shortcuts: 1-7 tabs, N new, T today.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
@@ -63,7 +67,7 @@ export function App() {
         <div className="hidden px-3 pb-4 text-xl font-bold text-indigo-600 md:block">Routine</div>
         {TABS.map((t, i) => (
           <button key={t.id} onClick={() => setTab(t.id)} aria-current={tab === t.id} title={`Клавіша ${i + 1}`} className={cx('flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] md:min-h-11 md:flex-none md:flex-row md:justify-start md:gap-3 md:rounded-xl md:px-3 md:text-sm', tab === t.id ? 'font-semibold text-indigo-600 md:bg-indigo-50' : 'text-slate-500 md:hover:bg-slate-100')}>
-            <span className="text-lg md:text-base">{t.icon}</span>{t.label}
+            <span className="relative text-lg md:text-base">{t.icon}{t.id === 'lab' && lab.critical > 0 && <i className="absolute -right-2 -top-1 grid min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-bold not-italic leading-4 text-white">{lab.critical > 99 ? '99+' : lab.critical}</i>}</span>{t.label}
           </button>
         ))}
       </nav>
@@ -78,11 +82,12 @@ export function App() {
         {tab === 'week' && <WeekView date={date} setDate={setDate} onOpen={setOcc} goDay={goDay} />}
         {tab === 'month' && <MonthView date={date} setDate={setDate} goDay={goDay} />}
         {tab === 'work' && <WorkView onOpen={setOcc} onNew={() => setForm({ category: 'work' })} onOpenSettings={() => setTab('settings')} />}
+        {tab === 'lab' && <LabView />}
         {tab === 'stats' && <Suspense fallback={<div className="p-8 text-center text-slate-400">Завантаження…</div>}><StatsView /></Suspense>}
         {tab === 'settings' && <SettingsView />}
       </main>
 
-      {tab !== 'settings' && tab !== 'stats' && tab !== 'work' && (
+      {tab !== 'settings' && tab !== 'stats' && tab !== 'work' && tab !== 'lab' && (
         <button aria-label="Додати справу" title="Нова справа (N)" onClick={() => setForm({})} className="safe-b fixed bottom-20 right-4 z-30 grid size-14 place-items-center rounded-full bg-indigo-600 text-3xl text-white shadow-lg active:scale-95 md:bottom-8 md:right-8">+</button>
       )}
 
