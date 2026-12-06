@@ -77,8 +77,8 @@ const API = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 
 /** Oldest file wins if several devices raced to create it. */
-export async function findFile(clientId: string): Promise<string | null> {
-  const q = encodeURIComponent(`name='${FILE_NAME}' and trashed=false`);
+export async function findFile(clientId: string, name = FILE_NAME): Promise<string | null> {
+  const q = encodeURIComponent(`name='${name}' and trashed=false`);
   const res = await api(clientId, `${API}?spaces=appDataFolder&q=${q}&orderBy=createdTime&pageSize=10&fields=files(id)`);
   const j = (await res.json()) as { files?: { id: string }[] };
   return j.files?.[0]?.id ?? null;
@@ -100,6 +100,25 @@ export async function upload(clientId: string, fileId: string | null, doc: SyncD
   const b = `routine${Date.now()}`;
   const multipart =
     `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name: FILE_NAME, parents: ['appDataFolder'] })}\r\n` +
+    `--${b}\r\nContent-Type: application/json\r\n\r\n${body}\r\n--${b}--`;
+  const res = await api(clientId, `${UPLOAD}?uploadType=multipart&fields=id`, { method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${b}` }, body: multipart });
+  return ((await res.json()) as { id: string }).id;
+}
+
+/** Any small JSON file in the app's hidden Drive folder (used to relay Laboratory notifications to the phone). */
+export async function downloadJson<T>(clientId: string, fileId: string): Promise<T> {
+  return (await (await api(clientId, `${API}/${fileId}?alt=media`)).json()) as T;
+}
+
+export async function uploadJson(clientId: string, fileId: string | null, name: string, value: unknown): Promise<string> {
+  const body = JSON.stringify(value);
+  if (fileId) {
+    await api(clientId, `${UPLOAD}/${fileId}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body });
+    return fileId;
+  }
+  const b = `routine${Date.now()}`;
+  const multipart =
+    `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name, parents: ['appDataFolder'] })}\r\n` +
     `--${b}\r\nContent-Type: application/json\r\n\r\n${body}\r\n--${b}--`;
   const res = await api(clientId, `${UPLOAD}?uploadType=multipart&fields=id`, { method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${b}` }, body: multipart });
   return ((await res.json()) as { id: string }).id;

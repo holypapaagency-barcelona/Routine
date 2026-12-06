@@ -39,7 +39,7 @@ export function LabView() {
         <div className="min-w-0">
           <div className="font-medium">Сповіщення · {state}</div>
           <div className="truncate text-xs text-slate-500">
-            {lab.status === 'idle' && lab.lastOk ? `оновлено ${new Date(lab.lastOk).toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit' })} · раз на хвилину` : lab.message ?? ''}
+            {lab.status === 'idle' && lab.lastOk ? `оновлено ${new Date(lab.lastOk).toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit' })}${lab.source === 'drive' ? ' · з комп’ютера через Google Drive' : ' · раз на хвилину'}` : lab.message ?? ''}
           </div>
         </div>
         <Btn variant="soft" onClick={lab.refresh}>↻</Btn>
@@ -66,7 +66,7 @@ export function LabView() {
       {lab.status === 'offline' && (
         <div className="mb-4 rounded-2xl bg-amber-50 p-3 text-sm text-amber-800">
           Запустіть сервер сповіщень у папці Laboratory: <code className="rounded bg-white px-1">.venv/bin/python notifier.py</code> (автозапуск описано в DEV.md).
-          Chrome може попросити дозвіл на доступ до локальної мережі, його треба дозволити. Safari і телефон не бачать 127.0.0.1.
+          Chrome може попросити дозвіл на доступ до локальної мережі, його треба дозволити. На телефоні сповіщення приходять через Google Drive (потрібна увімкнена синхронізація).
         </div>
       )}
 

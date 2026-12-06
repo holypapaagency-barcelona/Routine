@@ -1,9 +1,18 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { pushNotice } from './lib/notice';
+import { downloadJson, findFile, uploadJson } from './lib/drive';
 
 const CFG_KEY = 'routine.lab.v1';
 const SEEN_KEY = 'routine.lab.seen';
 const POLL_MS = 60_000;
+const RELAY_FILE = 'routine-lab.json';
+const RELAY_PUSH_MS = 10 * 60_000;
+
+interface Relay { generated: number; items: LabItem[] }
+/** Drive sync settings (the same Google session the app already uses), or null when sync is off. */
+const driveClient = (): string | null => {
+  try { const c = JSON.parse(localStorage.getItem('routine.sync.v1') ?? 'null') as { enabled?: boolean; clientId?: string } | null; return c?.enabled && c.clientId ? c.clientId : null; } catch { return null; }
+};
 
 export interface LabItem { id: string; level: 'critical' | 'warning'; title: string; body: string }
 export type LabGroup = 'stock' | 'batches';
@@ -19,6 +28,8 @@ interface Api {
   status: LabStatus;
   message?: string;
   lastOk?: number;
+  /** 'drive' = list relayed through Google Drive from the computer running the notifier (phone / Safari). */
+  source: 'local' | 'drive';
   cfg: Cfg;
   /** number of critical notifications (tab badge) */
   critical: number;
@@ -46,9 +57,49 @@ export function LabProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<LabStatus>('loading');
   const [message, setMessage] = useState<string>();
   const [lastOk, setLastOk] = useState<number>();
+  const [source, setSource] = useState<'local' | 'drive'>('local');
+  const relayId = useRef<string | null | undefined>(undefined);
+  const pushed = useRef({ sig: '', at: 0 });
   const seen = useRef<Set<string>>(loadSeen());
   const cfgRef = useRef(cfg); cfgRef.current = cfg;
   const inflight = useRef(false);
+
+  const apply = (list: LabItem[], from: 'local' | 'drive', ts: number) => {
+    setItems(list);
+    setSource(from);
+    setStatus('idle'); setMessage(undefined); setLastOk(ts);
+    const { fresh, seenNext } = pickNew(list, seen.current);
+    seen.current = seenNext;
+    try { localStorage.setItem(SEEN_KEY, JSON.stringify([...seenNext])); } catch { /* ignore */ }
+    const crit = fresh.filter((i) => i.level === 'critical');
+    if (crit.length > 0 && crit.length <= 3) for (const i of crit) pushNotice({ title: `🧪 ${i.title}`, body: i.body });
+    else if (crit.length > 3) pushNotice({ title: '🧪 Лабораторія: потрібна увага', body: `Нових критичних сповіщень: ${crit.length} (склад, настоювання, зв'язки)` });
+  };
+
+  /** The computer with the notifier shares the list through Drive so the phone can read it. */
+  const pushRelay = async (list: LabItem[]) => {
+    const id = driveClient();
+    if (!id) return;
+    const sig = JSON.stringify(list.map((i) => i.id));
+    if (sig === pushed.current.sig && Date.now() - pushed.current.at < RELAY_PUSH_MS) return;
+    try {
+      if (relayId.current === undefined) relayId.current = await findFile(id, RELAY_FILE);
+      relayId.current = await uploadJson(id, relayId.current, RELAY_FILE, { generated: Date.now(), items: list } satisfies Relay);
+      pushed.current = { sig, at: Date.now() };
+    } catch { /* relay is best-effort */ }
+  };
+
+  const pullRelay = async (): Promise<boolean> => {
+    const id = driveClient();
+    if (!id) return false;
+    try {
+      relayId.current ??= await findFile(id, RELAY_FILE);
+      if (!relayId.current) return false;
+      const r = await downloadJson<Relay>(id, relayId.current);
+      apply(Array.isArray(r.items) ? r.items : [], 'drive', Number(r.generated) || Date.now());
+      return true;
+    } catch { relayId.current = undefined; return false; }
+  };
 
   const refresh = useCallback(async () => {
     if (inflight.current) return;
@@ -58,19 +109,13 @@ export function LabProvider({ children }: { children: ReactNode }) {
       if (!res.ok) throw new Error(`Сервер сповіщень відповів ${res.status}`);
       const j = (await res.json()) as { items?: LabItem[] };
       const list = Array.isArray(j.items) ? j.items : [];
-      setItems(list);
-      setStatus('idle'); setMessage(undefined); setLastOk(Date.now());
-
-      const { fresh, seenNext } = pickNew(list, seen.current);
-      seen.current = seenNext;
-      try { localStorage.setItem(SEEN_KEY, JSON.stringify([...seenNext])); } catch { /* ignore */ }
-      const crit = fresh.filter((i) => i.level === 'critical');
-      if (crit.length > 0 && crit.length <= 3) for (const i of crit) pushNotice({ title: `🧪 ${i.title}`, body: i.body });
-      else if (crit.length > 3) pushNotice({ title: '🧪 Лабораторія: потрібна увага', body: `Нових критичних сповіщень: ${crit.length} (склад, настоювання, зв'язки)` });
+      apply(list, 'local', Date.now());
+      void pushRelay(list);
     } catch (e) {
-      // Not running / blocked (other device, Safari, browser denied local-network access).
+      // Not running / blocked (other device, Safari, browser denied local-network access): fall back to the Drive relay.
+      if (e instanceof TypeError && (await pullRelay())) return;
       setStatus(e instanceof TypeError ? 'offline' : 'error');
-      setMessage(e instanceof TypeError ? 'Сервер сповіщень недоступний (працює лише на комп’ютері з KupazhLab)' : (e as Error).message);
+      setMessage(e instanceof TypeError ? (driveClient() ? 'Даних ще немає: відкрийте Routine у Chrome на комп’ютері, де працює сервер сповіщень' : 'Сервер сповіщень недоступний. Увімкніть синхронізацію Google у «Ще», щоб бачити сповіщення з комп’ютера') : (e as Error).message);
     } finally { inflight.current = false; }
   }, []);
 
@@ -84,11 +129,11 @@ export function LabProvider({ children }: { children: ReactNode }) {
   }, [refresh, cfg.notifierUrl]);
 
   const api = useMemo<Api>(() => ({
-    items, status, message, lastOk, cfg,
+    items, status, message, lastOk, source, cfg,
     critical: items.filter((i) => i.level === 'critical').length,
     setCfg: (c) => { setCfgState(c); try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } catch { /* ignore */ } },
     refresh: () => void refresh(),
-  }), [items, status, message, lastOk, cfg, refresh]);
+  }), [items, status, message, lastOk, source, cfg, refresh]);
 
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }
