@@ -43,3 +43,18 @@ export function buildSeed(): AppData {
   }
   return { version: 1, items, overrides, deleted: {}, settings: { weekStartsOn: 1, notificationsEnabled: true } };
 }
+
+/** Демо-справи мають id `seed-N`, а власні — UUID, тож відрізняються однозначно. */
+export const isDemoId = (id: string): boolean => /^seed-\d+$/.test(id);
+
+/** Data without the demo items, their history and overrides; removed ids become tombstones so sync deletes them on other devices too. */
+export function withoutDemo(d: AppData, now: number): AppData {
+  const demo = d.items.filter((i) => isDemoId(i.id)).map((i) => i.id);
+  if (demo.length === 0) return d;
+  const gone = new Set(demo);
+  const deleted = { ...d.deleted };
+  for (const id of demo) deleted[id] = now;
+  const overrides: Record<string, Override> = {};
+  for (const [k, o] of Object.entries(d.overrides)) if (!gone.has(k.split('|')[0] ?? '')) overrides[k] = o;
+  return { ...d, items: d.items.filter((i) => !gone.has(i.id)), overrides, deleted };
+}

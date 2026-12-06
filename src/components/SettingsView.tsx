@@ -7,6 +7,7 @@ import { useSync } from '../sync';
 import { useCalendar } from '../calendar';
 import { authorizeUrl } from '../lib/trello';
 import { useTrello } from '../trello';
+import { isDemoId } from '../seed';
 import { Btn } from './ui';
 
 const PERM_TEXT: Record<Perm, string> = {
@@ -153,10 +154,11 @@ function TrelloSection() {
 }
 
 export function SettingsView() {
-  const { data, importData, clearAll, loadDemo, setNotifications, persistError } = useStore();
+  const { data, importData, clearAll, loadDemo, removeDemo, setNotifications, persistError } = useStore();
   const [perm, setPerm] = useState<Perm>(permission());
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [confirm, setConfirm] = useState<'clear' | 'demo' | null>(null);
+  const [confirm, setConfirm] = useState<'clear' | 'demo' | 'rmdemo' | null>(null);
+  const demoCount = data.items.filter((i) => isDemoId(i.id)).length;
   const file = useRef<HTMLInputElement>(null);
 
   const download = () => {
@@ -211,6 +213,7 @@ export function SettingsView() {
         <h3 className="mb-2 font-semibold">Стартові дані</h3>
         <div className="flex flex-wrap gap-2">
           {confirm === 'demo' ? <Btn variant="danger" onClick={() => { loadDemo(); setConfirm(null); }}>Так, замінити демо-даними</Btn> : <Btn variant="ghost" onClick={() => setConfirm('demo')}>Завантажити демо</Btn>}
+          {demoCount > 0 && (confirm === 'rmdemo' ? <Btn variant="danger" onClick={() => { removeDemo(); setConfirm(null); }}>Так, прибрати {demoCount} демо-справ</Btn> : <Btn variant="ghost" onClick={() => setConfirm('rmdemo')}>Прибрати лише демо ({demoCount})</Btn>)}
           {confirm === 'clear' ? <Btn variant="danger" onClick={() => { clearAll(); setConfirm(null); }}>Так, видалити все</Btn> : <Btn variant="danger" onClick={() => setConfirm('clear')}>Очистити все</Btn>}
         </div>
       </section>
