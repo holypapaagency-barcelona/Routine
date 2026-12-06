@@ -9,8 +9,9 @@ export async function sha256Hex(text: string): Promise<string> {
 
 const OK_KEY = 'routine.gate.ok';
 const SYNC_KEY = 'routine.sync.v1';
-/** Offline: trust a verification that happened within this window. */
-export const OFFLINE_GRACE_MS = 7 * 24 * 3600 * 1000;
+/** Trusted device: a successful sign-in lets the app open without the login screen for this long (renewed on every successful background check). */
+export const TRUST_MS = 90 * 24 * 3600 * 1000;
+export const OFFLINE_GRACE_MS = TRUST_MS;
 
 export const markVerified = () => { try { localStorage.setItem(OK_KEY, String(Date.now())); } catch { /* ignore */ } };
 export const clearVerified = () => { try { localStorage.removeItem(OK_KEY); } catch { /* ignore */ } };

@@ -6,12 +6,13 @@ import { Btn } from './ui';
 type State = { s: 'checking' } | { s: 'locked'; msg?: string } | { s: 'denied' } | { s: 'ok' };
 
 export function Gate({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<State>(gateEnabled ? { s: 'checking' } : { s: 'ok' });
+  const [state, setState] = useState<State>(!gateEnabled || recentlyVerified() ? { s: 'ok' } : { s: 'checking' });
   const [clientId, setClientId] = useState(savedClientId);
 
-  const check = useCallback(async (id: string, interactive: boolean) => {
-    if (!id) { setState({ s: 'locked' }); return; }
-    setState({ s: 'checking' });
+  /** `background`: the app is already open on a trusted device; only a definite «wrong account» locks it. */
+  const check = useCallback(async (id: string, interactive: boolean, background = false) => {
+    if (!id) { if (!background) setState({ s: 'locked' }); return; }
+    if (!background) setState({ s: 'checking' });
     try {
       const email = await userEmail(id, interactive);
       if ((await sha256Hex(email)) === ALLOWED_HASH) {
@@ -23,12 +24,12 @@ export function Gate({ children }: { children: ReactNode }) {
         setState({ s: 'denied' });
       }
     } catch (e) {
-      if (e instanceof DriveError && e.kind === 'offline' && recentlyVerified()) { setState({ s: 'ok' }); return; }
+      if (background || (e instanceof DriveError && e.kind === 'offline' && recentlyVerified())) { setState({ s: 'ok' }); return; }
       setState({ s: 'locked', msg: interactive && e instanceof Error ? e.message : undefined });
     }
   }, []);
 
-  useEffect(() => { if (gateEnabled) void check(savedClientId(), false); }, [check]);
+  useEffect(() => { if (gateEnabled) void check(savedClientId(), false, recentlyVerified()); }, [check]);
 
   if (state.s === 'ok') return <>{children}</>;
   return (
