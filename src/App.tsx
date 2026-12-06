@@ -3,7 +3,6 @@ import type { DateStr, Occurrence } from './types';
 import { today } from './lib/date';
 import { DayView } from './components/DayView';
 import { WeekView } from './components/WeekView';
-import { MonthView } from './components/MonthView';
 import { WorkView } from './components/WorkView';
 import { LabView } from './components/LabView';
 import { VdmView } from './components/VdmView';
@@ -17,11 +16,10 @@ import { useReminders } from './components/useReminders';
 import { cx } from './components/ui';
 import { useSync } from './sync';
 
-type Tab = 'day' | 'week' | 'month' | 'work' | 'lab' | 'vdm' | 'stats' | 'settings';
+type Tab = 'day' | 'week' | 'work' | 'lab' | 'vdm' | 'stats' | 'settings';
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'day', label: 'День', icon: '☀️' },
   { id: 'week', label: 'Тиждень', icon: '🗓️' },
-  { id: 'month', label: 'Місяць', icon: '📅' },
   { id: 'work', label: 'Work', icon: '💼' },
   { id: 'lab', label: 'Laboratory', icon: '🧪' },
   { id: 'vdm', label: 'Val del Mar', icon: '🎨' },
@@ -84,7 +82,6 @@ export function App() {
         )}
         {tab === 'day' && <DayView date={date} setDate={setDate} onOpen={setOcc} onNew={() => setForm({})} />}
         {tab === 'week' && <WeekView date={date} setDate={setDate} onOpen={setOcc} goDay={goDay} />}
-        {tab === 'month' && <MonthView date={date} setDate={setDate} goDay={goDay} />}
         {tab === 'work' && <WorkView onOpen={setOcc} onNew={() => setForm({ category: 'work' })} onOpenSettings={() => setTab('settings')} />}
         {tab === 'lab' && <LabView />}
         {tab === 'vdm' && <VdmView />}
