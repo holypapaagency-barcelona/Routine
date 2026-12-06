@@ -34,6 +34,10 @@ export interface Item {
   gcalId?: string;
   /** Calendar the event lives in; absent = primary. */
   gcalCal?: string;
+  /** Trello card id this task is linked to. */
+  trelloId?: string;
+  /** Link to the external card/event (Trello). */
+  link?: string;
 }
 
 /** Per-occurrence correction, keyed by item + ORIGINAL (rule-generated) date. */

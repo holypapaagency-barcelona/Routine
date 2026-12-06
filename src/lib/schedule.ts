@@ -23,7 +23,7 @@ export function ruleHits(item: Item, date: DateStr): boolean {
   }
 }
 
-function build(item: Item, origin: DateStr, ov: Override | undefined): Occurrence {
+export function buildOcc(item: Item, origin: DateStr, ov: Override | undefined): Occurrence {
   const moved = ov?.moveTo;
   const date = moved?.date ?? origin;
   const time = moved?.time ?? ov?.time ?? item.time;
@@ -73,7 +73,7 @@ export function occurrencesInRange(
   const occurrences: Occurrence[] = [];
   const ghosts: Occurrence[] = [];
   for (const { item, origin } of origins.values()) {
-    const occ = build(item, origin, overrides[okey(item.id, origin)]);
+    const occ = buildOcc(item, origin, overrides[okey(item.id, origin)]);
     if (occ.date >= from && occ.date <= to) occurrences.push(occ);
     if (occ.date !== origin && origin >= from && origin <= to) {
       ghosts.push({ ...occ, date: origin, ghost: { to: occ.date, time: occ.time } });

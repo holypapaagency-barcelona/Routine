@@ -22,12 +22,12 @@ const REMIND = [
   { v: '60', label: 'За годину' },
 ];
 
-export function ItemForm({ itemId, defaultDate, onClose }: { itemId?: string; defaultDate: string; onClose: () => void }) {
+export function ItemForm({ itemId, defaultDate, defaultCategory, onClose }: { itemId?: string; defaultDate: string; defaultCategory?: string; onClose: () => void }) {
   const { data, upsertItem, deleteItem } = useStore();
   const existing = data.items.find((i) => i.id === itemId);
   const [title, setTitle] = useState(existing?.title ?? '');
-  const [category, setCategory] = useState(existing?.category ?? 'personal');
-  const [kind, setKind] = useState<Kind>(existing?.recurrence.type ?? 'daily');
+  const [category, setCategory] = useState(existing?.category ?? defaultCategory ?? 'personal');
+  const [kind, setKind] = useState<Kind>(existing?.recurrence.type ?? (defaultCategory === 'work' ? 'once' : 'daily'));
   const [days, setDays] = useState<number[]>(existing?.recurrence.type === 'weekdays' ? existing.recurrence.days : [0, 1, 2, 3, 4]);
   const [every, setEvery] = useState(String(existing?.recurrence.type === 'interval' ? existing.recurrence.every : 2));
   const [start, setStart] = useState(existing?.startDate ?? defaultDate ?? today());

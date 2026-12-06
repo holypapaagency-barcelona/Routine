@@ -54,13 +54,12 @@ export function CalendarProvider({ children }: { children: ReactNode }) {
     try {
       await getToken(cid, interactive);
       const from = today();
-      // Refresh the calendar list on the first run so Birthdays are picked up automatically.
-      if (c.known.length === 0) {
-        const known = await listCalendars(cid);
-        const calendars = c.calendars.length ? c.calendars : known.filter((k) => k.id === BIRTHDAYS_ID).map((k) => k.id);
-        save({ known, calendars });
-        c.known = known; c.calendars = calendars;
-      }
+      // Keep the list of calendars fresh on every run, so newly created calendars show up in the picker.
+      // The very first listing also selects Birthdays by default; later the user's choice is respected.
+      const first = c.known.length === 0;
+      const known = await listCalendars(cid);
+      const calendars = first && cfgRef.current.calendars.length === 0 ? known.filter((k) => k.id === BIRTHDAYS_ID).map((k) => k.id) : cfgRef.current.calendars;
+      save({ known, calendars });
       const extra = cfgRef.current.calendars.map((id) => ({ id, writable: isWritable(cfgRef.current.known.find((k) => k.id === id)?.role) }));
       const d = dataRef.current;
       const { result, actions } = await syncCalendar(cid, d.items, d.overrides, d.deleted, from, addDays(from, c.days), extra);
@@ -99,15 +98,21 @@ export function CalendarProvider({ children }: { children: ReactNode }) {
     return () => { clearInterval(iv); document.removeEventListener('visibilitychange', kick); window.removeEventListener('online', kick); };
   }, [cfg.enabled, run]);
 
+  // Stable identity: the settings screen calls this from an effect.
+  const refreshCalendars = useCallback(() => {
+    const cid = savedClientId();
+    if (!cid) return;
+    void (async () => {
+      try { await getToken(cid, false); save({ known: await listCalendars(cid) }); setMessage(undefined); }
+      catch (e) { setMessage(e instanceof Error ? e.message : 'Не вдалося отримати список календарів'); }
+    })();
+  }, [save]);
+
   const api = useMemo<CalApi>(() => ({
     status: cfg.enabled ? status : 'off', message, cfg, last,
     enable: () => { save({ enabled: true }); setStatus('idle'); void run(true); },
     toggleCalendar: (id) => { const cur = cfgRef.current.calendars; save({ calendars: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id] }); },
-    refreshCalendars: () => {
-      const cid = savedClientId();
-      if (!cid) return;
-      void (async () => { try { save({ known: await listCalendars(cid) }); } catch (e) { setMessage(e instanceof Error ? e.message : 'Не вдалося отримати список календарів'); } })();
-    },
+    refreshCalendars,
     disable: async (purge) => {
       const cid = savedClientId();
       save({ enabled: false, lastSync: undefined, known: [] }); setStatus('off'); setMessage(undefined);
@@ -118,7 +123,7 @@ export function CalendarProvider({ children }: { children: ReactNode }) {
     },
     setDays: (n) => save({ days: n }),
     syncNow: () => void run(statusRef.current === 'needs-auth'),
-  }), [cfg, status, message, last, run, save]);
+  }), [cfg, status, message, last, run, save, refreshCalendars]);
 
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }

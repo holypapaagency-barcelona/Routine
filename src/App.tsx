@@ -4,6 +4,7 @@ import { today } from './lib/date';
 import { DayView } from './components/DayView';
 import { WeekView } from './components/WeekView';
 import { MonthView } from './components/MonthView';
+import { WorkView } from './components/WorkView';
 const StatsView = lazy(() => import('./components/StatsView').then((m) => ({ default: m.StatsView })));
 import { SettingsView } from './components/SettingsView';
 import { ItemForm } from './components/ItemForm';
@@ -12,11 +13,12 @@ import { useReminders } from './components/useReminders';
 import { cx } from './components/ui';
 import { useSync } from './sync';
 
-type Tab = 'day' | 'week' | 'month' | 'stats' | 'settings';
+type Tab = 'day' | 'week' | 'month' | 'work' | 'stats' | 'settings';
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'day', label: 'День', icon: '☀️' },
   { id: 'week', label: 'Тиждень', icon: '🗓️' },
   { id: 'month', label: 'Місяць', icon: '📅' },
+  { id: 'work', label: 'Work', icon: '💼' },
   { id: 'stats', label: 'Графіки', icon: '📈' },
   { id: 'settings', label: 'Ще', icon: '⚙️' },
 ];
@@ -25,7 +27,7 @@ export function App() {
   const [tab, setTab] = useState<Tab>('day');
   const [date, setDate] = useState<DateStr>(today());
   const [occ, setOcc] = useState<Occurrence | null>(null);
-  const [form, setForm] = useState<{ id?: string } | null>(null);
+  const [form, setForm] = useState<{ id?: string; category?: string } | null>(null);
   const { toasts, dismiss } = useReminders();
   const sync = useSync();
 
@@ -39,13 +41,13 @@ export function App() {
     return () => clearInterval(iv);
   }, []);
 
-  // Desktop shortcuts: 1-5 tabs, N new, T today.
+  // Desktop shortcuts: 1-6 tabs, N new, T today.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       if (e.metaKey || e.ctrlKey || e.altKey || ['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName) || occ || form) return;
       const i = Number(e.key);
-      if (i >= 1 && i <= 5) setTab(TABS[i - 1]!.id);
+      if (i >= 1 && i <= TABS.length) setTab(TABS[i - 1]!.id);
       else if (e.key === 'n') { e.preventDefault(); setForm({}); }
       else if (e.key === 't') setDate(today());
     };
@@ -75,11 +77,12 @@ export function App() {
         {tab === 'day' && <DayView date={date} setDate={setDate} onOpen={setOcc} onNew={() => setForm({})} />}
         {tab === 'week' && <WeekView date={date} setDate={setDate} onOpen={setOcc} goDay={goDay} />}
         {tab === 'month' && <MonthView date={date} setDate={setDate} goDay={goDay} />}
+        {tab === 'work' && <WorkView onOpen={setOcc} onNew={() => setForm({ category: 'work' })} onOpenSettings={() => setTab('settings')} />}
         {tab === 'stats' && <Suspense fallback={<div className="p-8 text-center text-slate-400">Завантаження…</div>}><StatsView /></Suspense>}
         {tab === 'settings' && <SettingsView />}
       </main>
 
-      {tab !== 'settings' && tab !== 'stats' && (
+      {tab !== 'settings' && tab !== 'stats' && tab !== 'work' && (
         <button aria-label="Додати справу" title="Нова справа (N)" onClick={() => setForm({})} className="safe-b fixed bottom-20 right-4 z-30 grid size-14 place-items-center rounded-full bg-indigo-600 text-3xl text-white shadow-lg active:scale-95 md:bottom-8 md:right-8">+</button>
       )}
 
@@ -94,7 +97,7 @@ export function App() {
       </div>
 
       {occ && <OccSheet occ={occ} onClose={() => setOcc(null)} onEditItem={(id) => { setOcc(null); setForm({ id }); }} />}
-      {form && <ItemForm itemId={form.id} defaultDate={date} onClose={() => setForm(null)} />}
+      {form && <ItemForm itemId={form.id} defaultCategory={form.category} defaultDate={date} onClose={() => setForm(null)} />}
     </div>
   );
 }

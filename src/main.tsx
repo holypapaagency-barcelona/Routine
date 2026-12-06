@@ -5,6 +5,7 @@ import { App } from './App';
 import { StoreProvider } from './store';
 import { SyncProvider } from './sync';
 import { CalendarProvider } from './calendar';
+import { TrelloProvider } from './trello';
 import { Gate } from './components/Gate';
 
 createRoot(document.getElementById('root')!).render(
@@ -13,7 +14,9 @@ createRoot(document.getElementById('root')!).render(
       <StoreProvider>
         <SyncProvider>
           <CalendarProvider>
-            <App />
+            <TrelloProvider>
+              <App />
+            </TrelloProvider>
           </CalendarProvider>
         </SyncProvider>
       </StoreProvider>

@@ -1,10 +1,12 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { exportJson } from '../lib/storage';
 import { permission, requestPermission, type Perm } from '../lib/notify';
 import { today } from '../lib/date';
 import { useStore } from '../store';
 import { useSync } from '../sync';
 import { useCalendar } from '../calendar';
+import { authorizeUrl } from '../lib/trello';
+import { useTrello } from '../trello';
 import { Btn } from './ui';
 
 const PERM_TEXT: Record<Perm, string> = {
@@ -46,6 +48,9 @@ function SyncSection() {
 
 function CalendarSection() {
   const c = useCalendar();
+  const { enabled } = c.cfg;
+  const { refreshCalendars } = c;
+  useEffect(() => { if (enabled) refreshCalendars(); }, [enabled, refreshCalendars]);
   const text = { off: 'Вимкнено', idle: 'Синхронізовано', syncing: 'Оновлення календаря…', 'needs-auth': 'Потрібен вхід у Google', offline: 'Немає мережі', error: 'Помилка' } as const;
   return (
     <section className="rounded-2xl bg-white p-4 shadow-sm">
@@ -84,6 +89,69 @@ function CalendarSection() {
   );
 }
 
+function TrelloSection() {
+  const t = useTrello();
+  const [key, setKey] = useState('');
+  const [token, setToken] = useState('');
+  const [busy, setBusy] = useState(false);
+  const { enabled } = t.cfg;
+  const { refreshMeta } = t;
+  useEffect(() => { if (enabled) refreshMeta(); }, [enabled, refreshMeta]);
+  const text = { off: 'Вимкнено', idle: 'Синхронізовано', syncing: 'Синхронізація…', 'needs-auth': 'Ключ або токен недійсні', offline: 'Немає мережі', error: 'Помилка' } as const;
+  const input = 'mb-2 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-indigo-500';
+  return (
+    <section className="rounded-2xl bg-white p-4 shadow-sm">
+      <h3 className="mb-1 font-semibold">Trello</h3>
+      <p className="mb-3 text-sm text-slate-500">Картки з терміном зʼявляються як справи (з нагадуваннями), позначка «виконано» і перенесення синхронізуються в обидва боки. Прострочені картки нагадують раз на день. Додаток нічого не видаляє й не архівує в Trello.</p>
+      {t.cfg.enabled ? (
+        <>
+          <p className="mb-1 text-sm"><b>{text[t.status]}</b>{t.cfg.lastSync && t.status === 'idle' ? ` · ${new Date(t.cfg.lastSync).toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit' })}` : ''}{t.last && t.status === 'idle' ? ` · нових ${t.last.imported}, змін з Trello ${t.last.pulled}, у Trello ${t.last.pushed + t.last.created}` : ''}</p>
+          {t.message && <p className="mb-2 text-sm text-rose-600">{t.message}</p>}
+          <div className="mb-3">
+            <div className="mb-1 flex items-center justify-between text-xs font-medium text-slate-500"><span>Дошки для синхронізації</span><button className="text-indigo-600" onClick={t.refreshMeta}>оновити список</button></div>
+            {t.cfg.knownBoards.length === 0 && <p className="text-sm text-slate-400">Завантаження дошок…</p>}
+            {t.cfg.knownBoards.map((b) => (
+              <label key={b.id} className="flex items-center gap-2 py-1 text-sm">
+                <input type="checkbox" className="size-4 accent-indigo-600" checked={t.cfg.boards.includes(b.id)} onChange={() => t.toggleBoard(b.id)} />
+                <span className="min-w-0 flex-1 truncate">{b.name}</span>
+              </label>
+            ))}
+          </div>
+          <label className="mb-3 block text-sm">
+            <span className="mb-1 block text-xs font-medium text-slate-500">Список для нових справ із Routine (необовʼязково)</span>
+            <select value={t.cfg.targetList ?? ''} onChange={(e) => t.setTargetList(e.target.value)} className="h-11 w-full rounded-xl border border-slate-200 bg-white px-2">
+              <option value="">Не створювати картки в Trello</option>
+              {t.cfg.knownBoards.filter((b) => t.cfg.boards.includes(b.id)).map((b) => (
+                <optgroup key={b.id} label={b.name}>
+                  {t.cfg.knownLists.filter((l) => l.boardId === b.id).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <Btn variant="soft" disabled={t.status === 'syncing'} onClick={t.syncNow}>↻ Синхронізувати</Btn>
+            <Btn variant="ghost" onClick={t.disconnect}>Відключити</Btn>
+          </div>
+        </>
+      ) : (
+        <>
+          <ol className="mb-3 list-decimal pl-5 text-sm text-slate-600">
+            <li>На <a className="text-indigo-600 underline" href="https://trello.com/power-ups/admin" target="_blank" rel="noreferrer">trello.com/power-ups/admin</a> створіть Power-Up (назва Routine), відкрийте <b>API key</b> → Generate a new API Key.</li>
+            <li>У полі <b>Allowed origins</b> додайте адресу цього додатка ({location.origin}).</li>
+            <li>Вставте API key нижче, натисніть «Отримати токен», дозвольте доступ і скопіюйте токен.</li>
+          </ol>
+          <input value={key} onChange={(e) => setKey(e.target.value)} placeholder="API key" className={input} />
+          <a className={`mb-2 block text-sm ${key.trim() ? 'text-indigo-600 underline' : 'pointer-events-none text-slate-300'}`} href={key.trim() ? authorizeUrl(key.trim()) : undefined} target="_blank" rel="noreferrer">Отримати токен →</a>
+          <input value={token} onChange={(e) => setToken(e.target.value)} placeholder="Token" className={input} />
+          {t.message && <p className="mb-2 text-sm text-rose-600">{t.message}</p>}
+          <Btn variant="primary" disabled={!key.trim() || !token.trim() || busy} onClick={async () => { setBusy(true); await t.connect(key, token); setBusy(false); }}>Підключити Trello</Btn>
+          <p className="mt-2 text-xs text-slate-400">Ключ і токен зберігаються лише в цьому браузері; на кожному пристрої вводяться окремо. Відкликати доступ: Trello → Settings → Applications.</p>
+        </>
+      )}
+    </section>
+  );
+}
+
 export function SettingsView() {
   const { data, importData, clearAll, loadDemo, setNotifications, persistError } = useStore();
   const [perm, setPerm] = useState<Perm>(permission());
@@ -115,6 +183,7 @@ export function SettingsView() {
       {persistError && <div className="rounded-2xl bg-rose-50 p-3 text-sm text-rose-700">Не вдалося зберегти дані у браузері (сховище заповнене або вимкнене). Зробіть експорт у JSON.</div>}
       <SyncSection />
       <CalendarSection />
+      <TrelloSection />
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <h3 className="mb-2 font-semibold">Нагадування</h3>
         <label className="mb-2 flex items-center justify-between gap-3">

@@ -19,3 +19,17 @@ export function dueReminders(todayOccs: Occurrence[], nowMin: number, fired: Rea
 }
 
 export const reminderId = (o: Occurrence) => `${o.key}@${o.date}@${o.time}`;
+
+export const overdueId = (o: Occurrence, day: string) => `${o.key}@overdue@${day}`;
+
+/**
+ * Trello-linked tasks that are still pending after their due time: reminded once per day until done/moved.
+ * `occs` should cover the last few weeks up to today.
+ */
+export function overdueTasks(occs: Occurrence[], today: string, nowMin: number, fired: ReadonlySet<string>): Occurrence[] {
+  return occs.filter((o) => {
+    if (o.ghost || !o.item.trelloId || o.status !== 'pending' || fired.has(overdueId(o, today))) return false;
+    if (o.date < today) return true;
+    return o.date === today && !!o.time && nowMin > timeToMin(o.time) + GRACE_MIN;
+  });
+}

@@ -23,3 +23,16 @@ describe('dueReminders', () => {
     expect(dueReminders([occ()], 600, new Set(['a|2026-01-01@2026-01-01@10:00']))).toHaveLength(0);
   });
 });
+
+import { overdueTasks } from './reminders';
+describe('overdueTasks', () => {
+  const t = (over: Partial<Occurrence>): Occurrence => ({ ...occ(), item: { ...occ().item, trelloId: 'c1' }, ...over });
+  it('flags pending Trello tasks past due, once per day', () => {
+    expect(overdueTasks([t({ date: '2025-12-30' })], '2026-01-01', 600, new Set())).toHaveLength(1);
+    expect(overdueTasks([t({ date: '2026-01-01', time: '10:00' })], '2026-01-01', 10 * 60 + 61, new Set())).toHaveLength(1);
+    expect(overdueTasks([t({ date: '2026-01-01', time: '10:00' })], '2026-01-01', 10 * 60 + 30, new Set())).toHaveLength(0);
+    expect(overdueTasks([t({ date: '2025-12-30' })], '2026-01-01', 600, new Set(['a|2026-01-01@overdue@2026-01-01']))).toHaveLength(0);
+    expect(overdueTasks([t({ date: '2025-12-30', status: 'done' })], '2026-01-01', 600, new Set())).toHaveLength(0);
+    expect(overdueTasks([occ({ date: '2025-12-30' })], '2026-01-01', 600, new Set())).toHaveLength(0); // not a Trello task
+  });
+});

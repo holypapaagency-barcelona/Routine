@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { nowTime, timeToMin, today } from '../lib/date';
+import { addDays, fmtDay, nowTime, timeToMin, today } from '../lib/date';
+import { NOTICE_EVENT, type Notice } from '../lib/notice';
 import { systemNotify } from '../lib/notify';
-import { dueReminders, reminderId } from '../lib/reminders';
-import { occurrencesOn } from '../lib/schedule';
+import { dueReminders, overdueId, overdueTasks, reminderId } from '../lib/reminders';
+import { occurrencesInRange, occurrencesOn } from '../lib/schedule';
 import { useStore } from '../store';
 
 export interface Toast { id: string; title: string; body: string }
@@ -23,20 +24,35 @@ export function useReminders() {
   const dataRef = useRef(data);
   dataRef.current = data;
 
+  // Notices raised elsewhere (e.g. new Trello cards).
+  useEffect(() => {
+    const on = (e: Event) => {
+      const n = (e as CustomEvent<Notice>).detail;
+      const id = `notice-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      setToasts((p) => [...p, { id, title: n.title, body: n.body }]);
+      void systemNotify(n.title, n.body, id);
+    };
+    window.addEventListener(NOTICE_EVENT, on);
+    return () => window.removeEventListener(NOTICE_EVENT, on);
+  }, []);
+
   useEffect(() => {
     const tick = () => {
       const d = dataRef.current;
       if (!d.settings.notificationsEnabled) return;
       const day = today();
-      const due = dueReminders(occurrencesOn(d.items, d.overrides, day).occurrences, timeToMin(nowTime()), fired.current);
-      if (!due.length) return;
-      for (const o of due) {
-        fired.current.add(reminderId(o));
-        const title = o.item.title;
-        const body = `${o.time}${o.durationMin ? ` · ${o.durationMin} хв` : ''}`;
-        setToasts((p) => [...p, { id: reminderId(o), title, body }]);
-        void systemNotify(title, body, reminderId(o));
-      }
+      const nowMin = timeToMin(nowTime());
+      const due = dueReminders(occurrencesOn(d.items, d.overrides, day).occurrences, nowMin, fired.current);
+      const past = occurrencesInRange(d.items, d.overrides, addDays(day, -30), day).occurrences;
+      const overdue = overdueTasks(past, day, nowMin, fired.current);
+      if (!due.length && !overdue.length) return;
+      const raise = (id: string, title: string, body: string) => {
+        fired.current.add(id);
+        setToasts((p) => [...p, { id, title, body }]);
+        void systemNotify(title, body, id);
+      };
+      for (const o of due) raise(reminderId(o), `${o.item.trelloId ? '📋 ' : ''}${o.item.title}`, `${o.time}${o.durationMin ? ` · ${o.durationMin} хв` : ''}`);
+      for (const o of overdue) raise(overdueId(o, day), `⏰ Прострочено: ${o.item.title}`, `Trello · було ${fmtDay(o.date)}${o.time ? ` ${o.time}` : ''}`);
       try { localStorage.setItem(FIRED_KEY, JSON.stringify({ day, ids: [...fired.current] })); } catch { /* ignore */ }
     };
     tick();
