@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import type { Item, Override } from '../types';
+import { occurrencesInRange, okey, ruleHits } from './schedule';
+import { addDays, addMonths, endOfMonth, startOfWeek, weekday } from './date';
+import { overallStreak, streaks, tally } from './stats';
+import { parseData } from './storage';
+import { buildSeed } from '../seed';
+
+const item = (p: Partial<Item> = {}): Item => ({
+  id: 'r', title: 'R', category: 'work', startDate: '2026-03-02', recurrence: { type: 'daily' }, durationMin: 10, remindBefore: null, ...p,
+});
+
+describe('dates', () => {
+  it('weekday is Monday-based and DST-safe', () => {
+    expect(weekday('2026-03-02')).toBe(0);
+    expect(addDays('2026-03-28', 2)).toBe('2026-03-30'); // EU DST switch
+    expect(addDays('2026-10-24', 2)).toBe('2026-10-26');
+    expect(startOfWeek('2026-03-08')).toBe('2026-03-02');
+    expect(endOfMonth('2026-02-10')).toBe('2026-02-28');
+    expect(addMonths('2026-01-31', 1)).toBe('2026-02-01');
+  });
+});
+
+describe('rules', () => {
+  it('weekdays / interval / once / bounds', () => {
+    expect(ruleHits(item({ recurrence: { type: 'weekdays', days: [0, 2] } }), '2026-03-04')).toBe(true);
+    expect(ruleHits(item({ recurrence: { type: 'weekdays', days: [0, 2] } }), '2026-03-05')).toBe(false);
+    expect(ruleHits(item({ recurrence: { type: 'interval', every: 3 } }), '2026-03-08')).toBe(true);
+    expect(ruleHits(item({ recurrence: { type: 'interval', every: 3 } }), '2026-03-09')).toBe(false);
+    expect(ruleHits(item({ recurrence: { type: 'once' } }), '2026-03-03')).toBe(false);
+    expect(ruleHits(item({ endDate: '2026-03-05' }), '2026-03-06')).toBe(false);
+    expect(ruleHits(item(), '2026-03-01')).toBe(false);
+    expect(ruleHits(item({ archived: true }), '2026-03-03')).toBe(false);
+  });
+});
+
+describe('moves', () => {
+  const items = [item()];
+  it('moves an occurrence to another day and leaves a ghost', () => {
+    const ov: Record<string, Override> = { [okey('r', '2026-03-03')]: { moveTo: { date: '2026-03-05', time: '08:00' }, status: 'done' } };
+    const { occurrences, ghosts } = occurrencesInRange(items, ov, '2026-03-03', '2026-03-05');
+    const on3 = occurrences.filter((o) => o.date === '2026-03-03');
+    expect(on3).toHaveLength(0);
+    const on5 = occurrences.filter((o) => o.date === '2026-03-05');
+    expect(on5).toHaveLength(2); // natural + moved-in
+    expect(on5.find((o) => o.movedFrom)?.time).toBe('08:00');
+    expect(ghosts).toHaveLength(1);
+  });
+  it('shows an occurrence moved in from outside the range', () => {
+    const ov: Record<string, Override> = { [okey('r', '2026-03-03')]: { moveTo: { date: '2026-03-20' } } };
+    const { occurrences } = occurrencesInRange(items, ov, '2026-03-20', '2026-03-20');
+    expect(occurrences.filter((o) => o.movedFrom === '2026-03-03')).toHaveLength(1);
+  });
+});
+
+describe('stats', () => {
+  it('counts partial as half and ignores the future', () => {
+    const t = tally([
+      { status: 'done' }, { status: 'partial' }, { status: 'skipped' }, { status: 'pending' },
+    ].map((x) => ({ ...x, key: 'k', origin: 'd', date: 'd', durationMin: 1, item: item() }) as never));
+    expect(t.rate).toBeCloseTo(0.375);
+  });
+  it('streak skips unscheduled days and tolerates today being open', () => {
+    const m = new Map<string, boolean | 'open'>([
+      ['2026-03-01', true], ['2026-03-02', true], ['2026-03-04', true], ['2026-03-05', 'open'],
+    ]);
+    expect(streaks(m, '2026-03-05', '2026-03-01')).toEqual({ current: 3, best: 3 });
+    m.set('2026-03-03', false);
+    expect(streaks(m, '2026-03-05', '2026-03-01')).toEqual({ current: 1, best: 2 });
+  });
+  it('seed produces a finite overall streak', () => {
+    const d = buildSeed();
+    const s = overallStreak(d.items, d.overrides, addDays(new Date().toISOString().slice(0, 10), 0));
+    expect(s.best).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('import validation', () => {
+  it('accepts the seed and rejects junk', () => {
+    expect(() => parseData(JSON.parse(JSON.stringify(buildSeed())))).not.toThrow();
+    expect(() => parseData({ version: 2 })).toThrow();
+    expect(() => parseData({ version: 1, items: [{ id: 1 }], overrides: {} })).toThrow();
+    expect(() => parseData(null)).toThrow();
+  });
+});

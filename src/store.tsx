@@ -1,0 +1,154 @@
+import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import type { AppData, DateStr, Item, Occurrence, Override, Status, TimeStr } from './types';
+import { STORAGE_KEY, emptyData, load, parseData, save } from './lib/storage';
+import { buildSeed } from './seed';
+import { merge, sameDoc, toDoc, type SyncDoc } from './lib/merge';
+
+type Action =
+  | { t: 'upsertItem'; item: Item; now: number }
+  | { t: 'deleteItem'; id: string; now: number }
+  | { t: 'setStatus'; occs: Occurrence[]; status: Status; now: number }
+  | { t: 'move'; occs: Occurrence[]; date: DateStr; time?: TimeStr; now: number }
+  | { t: 'resetMove'; occs: Occurrence[]; now: number }
+  | { t: 'patch'; occ: Occurrence; patch: Pick<Override, 'time' | 'durationMin'>; now: number }
+  /** Replace everything (import / clear / demo); old records become tombstones so other devices follow. */
+  | { t: 'reset'; data: AppData; now: number }
+  /** Replace verbatim (another tab already stamped it). */
+  | { t: 'raw'; data: AppData }
+  | { t: 'remote'; doc: SyncDoc }
+  | { t: 'notifications'; on: boolean };
+
+/** Overrides are never removed (an empty one is a "cleared" marker that wins the merge); each write is stamped. */
+function setOv(map: Record<string, Override>, key: string, now: number, fn: (o: Override) => Override) {
+  const { updatedAt: _u, ...base } = map[key] ?? {};
+  const next = fn(base);
+  if (next.status === 'pending') delete next.status;
+  map[key] = { ...next, updatedAt: now };
+}
+
+function reducer(s: AppData, a: Action): AppData {
+  switch (a.t) {
+    case 'upsertItem': {
+      const item = { ...a.item, updatedAt: a.now };
+      const exists = s.items.some((i) => i.id === item.id);
+      const { [item.id]: _d, ...deleted } = s.deleted;
+      return { ...s, deleted, items: exists ? s.items.map((i) => (i.id === item.id ? item : i)) : [...s.items, item] };
+    }
+    case 'deleteItem': {
+      const overrides = Object.fromEntries(Object.entries(s.overrides).filter(([k]) => !k.startsWith(`${a.id}|`)));
+      return { ...s, items: s.items.filter((i) => i.id !== a.id), overrides, deleted: { ...s.deleted, [a.id]: a.now } };
+    }
+    case 'setStatus': {
+      const overrides = { ...s.overrides };
+      for (const o of a.occs) setOv(overrides, o.key, a.now, (x) => ({ ...x, status: a.status }));
+      return { ...s, overrides };
+    }
+    case 'move': {
+      const overrides = { ...s.overrides };
+      for (const o of a.occs) {
+        setOv(overrides, o.key, a.now, (x) => {
+          const { time: _t, moveTo: _m, ...rest } = x;
+          // Moving back to the origin date without a new time = cancel the move.
+          if (a.date === o.origin && a.time === undefined) return rest;
+          return { ...rest, moveTo: { date: a.date, ...(a.time ? { time: a.time } : {}) } };
+        });
+      }
+      return { ...s, overrides };
+    }
+    case 'resetMove': {
+      const overrides = { ...s.overrides };
+      for (const o of a.occs) setOv(overrides, o.key, a.now, ({ moveTo: _m, ...r }) => r);
+      return { ...s, overrides };
+    }
+    case 'patch': {
+      const overrides = { ...s.overrides };
+      setOv(overrides, a.occ.key, a.now, (x) => ({ ...x, ...a.patch }));
+      return { ...s, overrides };
+    }
+    case 'reset': {
+      const items = a.data.items.map((i) => ({ ...i, updatedAt: a.now }));
+      const newIds = new Set(items.map((i) => i.id));
+      const deleted = { ...s.deleted };
+      for (const i of s.items) if (!newIds.has(i.id)) deleted[i.id] = a.now;
+      for (const id of newIds) delete deleted[id];
+      const overrides: Record<string, Override> = {};
+      for (const k of Object.keys(s.overrides)) if (newIds.has(k.split('|')[0] ?? '')) overrides[k] = { updatedAt: a.now };
+      for (const [k, o] of Object.entries(a.data.overrides)) overrides[k] = { ...o, updatedAt: a.now };
+      return { version: 1, items, overrides, deleted, settings: s.settings };
+    }
+    case 'raw':
+      return a.data;
+    case 'remote': {
+      const merged = merge(s, a.doc);
+      return sameDoc(toDoc(merged), toDoc(s)) ? s : merged;
+    }
+    case 'notifications':
+      return { ...s, settings: { ...s.settings, notificationsEnabled: a.on } };
+  }
+}
+
+interface Api {
+  data: AppData;
+  persistError: boolean;
+  upsertItem(item: Item): void;
+  deleteItem(id: string): void;
+  setStatus(occs: Occurrence[], status: Status): void;
+  move(occs: Occurrence[], date: DateStr, time?: TimeStr): void;
+  resetMove(occs: Occurrence[]): void;
+  patch(occ: Occurrence, patch: Pick<Override, 'time' | 'durationMin'>): void;
+  importData(raw: unknown): void;
+  clearAll(): void;
+  loadDemo(): void;
+  applyRemote(doc: SyncDoc): void;
+  setNotifications(on: boolean): void;
+}
+
+const Ctx = createContext<Api | null>(null);
+
+export function StoreProvider({ children }: { children: ReactNode }) {
+  const [data, dispatch] = useReducer(reducer, undefined, load);
+  const [persistError, setPersistError] = useState(false);
+  const skipNext = useRef(false);
+
+  useEffect(() => {
+    if (skipNext.current) { skipNext.current = false; return; }
+    setPersistError(!save(data));
+  }, [data]);
+
+  // Keep several open tabs/windows in sync.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== STORAGE_KEY || !e.newValue) return;
+      try {
+        skipNext.current = true;
+        dispatch({ t: 'raw', data: parseData(JSON.parse(e.newValue)) });
+      } catch { skipNext.current = false; }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  const api = useMemo<Api>(() => ({
+    data,
+    persistError,
+    upsertItem: (item) => dispatch({ t: 'upsertItem', item, now: Date.now() }),
+    deleteItem: (id) => dispatch({ t: 'deleteItem', id, now: Date.now() }),
+    setStatus: (occs, status) => dispatch({ t: 'setStatus', occs, status, now: Date.now() }),
+    move: (occs, date, time) => dispatch({ t: 'move', occs, date, time, now: Date.now() }),
+    resetMove: (occs) => dispatch({ t: 'resetMove', occs, now: Date.now() }),
+    patch: (occ, patch) => dispatch({ t: 'patch', occ, patch, now: Date.now() }),
+    importData: (raw) => dispatch({ t: 'reset', data: parseData(raw), now: Date.now() }),
+    clearAll: () => dispatch({ t: 'reset', data: emptyData(), now: Date.now() }),
+    loadDemo: () => dispatch({ t: 'reset', data: buildSeed(), now: Date.now() }),
+    applyRemote: (doc) => dispatch({ t: 'remote', doc }),
+    setNotifications: (on) => dispatch({ t: 'notifications', on }),
+  }), [data, persistError]);
+
+  return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
+}
+
+export function useStore(): Api {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('useStore outside StoreProvider');
+  return v;
+}

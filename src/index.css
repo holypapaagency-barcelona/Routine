@@ -1,0 +1,18 @@
+@import "tailwindcss";
+
+:root { color-scheme: light; }
+/* Laptop/desktop: +4px base size; all rem-based text and spacing scale with it. */
+@media (min-width: 768px) { html { font-size: 20px; } }
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: #f8fafc;
+  color: #0f172a;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+.safe-b { padding-bottom: env(safe-area-inset-bottom); }
+.safe-t { padding-top: env(safe-area-inset-top); }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .5; }

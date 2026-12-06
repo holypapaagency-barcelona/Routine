@@ -1,0 +1,45 @@
+import type { AppData, Item, Override } from './types';
+import { addDays, today } from './lib/date';
+import { okey } from './lib/schedule';
+
+let n = 0;
+const mk = (p: Partial<Item> & Pick<Item, 'title' | 'category'>, start: string): Item => ({
+  id: `seed-${++n}`,
+  startDate: start,
+  recurrence: { type: 'daily' },
+  durationMin: 30,
+  remindBefore: 10,
+  ...p,
+});
+
+/** Realistic starter data: 3 weeks of history so charts are populated right away. */
+export function buildSeed(): AppData {
+  const t = today();
+  const start = addDays(t, -21);
+  const items: Item[] = [
+    mk({ title: 'Ранкова зарядка', category: 'health', time: '07:30', durationMin: 15 }, start),
+    mk({ title: 'Склянка води та вітаміни', category: 'health', time: '08:00', durationMin: 5, remindBefore: 0 }, start),
+    mk({ title: 'Планування дня', category: 'work', time: '09:00', durationMin: 15, recurrence: { type: 'weekdays', days: [0, 1, 2, 3, 4] } }, start),
+    mk({ title: 'Глибока робота (фокус)', category: 'work', time: '10:00', durationMin: 120, recurrence: { type: 'weekdays', days: [0, 1, 2, 3, 4] } }, start),
+    mk({ title: 'Англійська: 20 хв', category: 'study', time: '19:00', durationMin: 20 }, start),
+    mk({ title: 'Читання книги', category: 'personal', time: '22:00', durationMin: 30, remindBefore: 15 }, start),
+    mk({ title: 'Тренування', category: 'health', time: '18:00', durationMin: 60, recurrence: { type: 'weekdays', days: [0, 2, 4] } }, start),
+    mk({ title: 'Прибирання', category: 'home', time: '11:00', durationMin: 60, recurrence: { type: 'weekdays', days: [5] } }, start),
+    mk({ title: 'Полити рослини', category: 'home', time: '09:30', durationMin: 10, recurrence: { type: 'interval', every: 3 } }, start),
+    mk({ title: 'Тижневий огляд', category: 'work', time: '17:00', durationMin: 30, recurrence: { type: 'weekdays', days: [6] } }, start),
+    mk({ title: 'Записатися до лікаря', category: 'personal', time: '12:00', durationMin: 15, recurrence: { type: 'once' } }, addDays(t, 1)),
+  ];
+
+  // Deterministic pseudo-history (no Math.random: stable across reloads/tests).
+  const overrides: Record<string, Override> = {};
+  const recurring = items.filter((i) => i.recurrence.type !== 'once');
+  for (let back = 21; back >= 1; back--) {
+    const d = addDays(t, -back);
+    recurring.forEach((item, idx) => {
+      const h = (back * 31 + idx * 17) % 10;
+      const status = h < 6 ? 'done' : h < 7 ? 'partial' : h < 9 ? 'skipped' : 'done';
+      overrides[okey(item.id, d)] = { status };
+    });
+  }
+  return { version: 1, items, overrides, deleted: {}, settings: { weekStartsOn: 1, notificationsEnabled: true } };
+}

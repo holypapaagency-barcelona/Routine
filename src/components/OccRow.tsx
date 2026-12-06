@@ -1,0 +1,45 @@
+import type { Occurrence, Status } from '../types';
+import { categoryOf } from '../types';
+import { fmtDay } from '../lib/date';
+import { STATUS_STYLE, cx } from './ui';
+
+const NEXT: Record<Status, Status> = { pending: 'done', done: 'pending', partial: 'done', skipped: 'pending' };
+
+export function OccRow({
+  occ, onToggle, onOpen, selected, selecting, compact,
+}: {
+  occ: Occurrence;
+  onToggle?: (o: Occurrence, s: Status) => void;
+  onOpen: (o: Occurrence) => void;
+  selected?: boolean;
+  selecting?: boolean;
+  compact?: boolean;
+}) {
+  const cat = categoryOf(occ.item.category);
+  const st = STATUS_STYLE[occ.status];
+  const ghost = !!occ.ghost;
+  return (
+    <div className={cx('flex items-center gap-2 rounded-2xl border bg-white p-2 pl-3 shadow-sm', selected ? 'border-indigo-500 ring-2 ring-indigo-100' : 'border-slate-200', ghost && 'opacity-60')}>
+      <button
+        aria-label={selecting ? 'Вибрати' : 'Змінити статус'}
+        disabled={ghost}
+        onClick={() => onToggle?.(occ, NEXT[occ.status])}
+        className={cx('grid size-10 shrink-0 place-items-center rounded-full text-base font-bold', selecting ? (selected ? 'bg-indigo-600 text-white' : 'border-2 border-slate-300 text-transparent') : st.chip)}
+      >
+        {selecting ? '✓' : st.icon}
+      </button>
+      <button onClick={() => onOpen(occ)} className="min-w-0 flex-1 py-1 text-left">
+        <div className={cx('truncate font-medium', (occ.status === 'done' || ghost) && 'text-slate-400 line-through')}>{occ.item.title}</div>
+        <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
+          {occ.time && <span className="tabular-nums">{occ.time}</span>}
+          {!compact && occ.durationMin > 0 && <span>{occ.durationMin} хв</span>}
+          <span className="inline-flex items-center gap-1"><i className="inline-block size-2 rounded-full" style={{ background: cat.color }} />{cat.label}</span>
+          {occ.movedFrom && <span className="text-indigo-600">↪ з {fmtDay(occ.movedFrom)}</span>}
+          {ghost && <span className="text-indigo-600">→ {fmtDay(occ.ghost!.to)}{occ.ghost!.time ? ` ${occ.ghost!.time}` : ''}</span>}
+          {occ.status === 'partial' && <span className="text-amber-600">частково</span>}
+          {occ.status === 'skipped' && <span className="text-rose-600">пропущено</span>}
+        </div>
+      </button>
+    </div>
+  );
+}
