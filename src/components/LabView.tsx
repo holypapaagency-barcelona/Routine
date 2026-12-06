@@ -1,13 +1,17 @@
 import { useState } from 'react';
-import { useLab } from '../lab';
+import { groupOf, useLab, type LabGroup } from '../lab';
 import { Btn, cx } from './ui';
 
 export function LabView() {
   const lab = useLab();
   const [notifierUrl, setNotifierUrl] = useState(lab.cfg.notifierUrl);
   const [appUrl, setAppUrl] = useState(lab.cfg.appUrl);
-  const crit = lab.items.filter((i) => i.level === 'critical');
-  const warn = lab.items.filter((i) => i.level === 'warning');
+  const [group, setGroup] = useState<LabGroup>('stock');
+  const GROUPS: { id: LabGroup; label: string }[] = [{ id: 'stock', label: '📦 Склад' }, { id: 'batches', label: '⚗️ Заміси' }];
+  const inGroup = (g: LabGroup) => lab.items.filter((i) => groupOf(i) === g);
+  const shown = inGroup(group);
+  const crit = shown.filter((i) => i.level === 'critical');
+  const warn = shown.filter((i) => i.level === 'warning');
   const state = { idle: 'Підключено', loading: 'Підключення…', offline: 'Недоступно', error: 'Помилка' }[lab.status];
 
   const list = (title: string, color: string, items: typeof lab.items) => items.length > 0 && (
@@ -41,7 +45,21 @@ export function LabView() {
         <Btn variant="soft" onClick={lab.refresh}>↻</Btn>
       </div>
 
-      {lab.status === 'idle' && lab.items.length === 0 && <p className="mb-4 rounded-2xl bg-emerald-50 p-3 text-sm text-emerald-700">Усе в нормі — сповіщень немає.</p>}
+      <div role="tablist" className="mb-4 flex gap-1 rounded-xl bg-slate-100 p-1">
+        {GROUPS.map((g) => {
+          const all = inGroup(g.id);
+          const nCrit = all.filter((i) => i.level === 'critical').length;
+          return (
+            <button key={g.id} role="tab" aria-selected={group === g.id} onClick={() => setGroup(g.id)}
+              className={cx('flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg text-sm', group === g.id ? 'bg-white font-semibold text-indigo-600 shadow-sm' : 'text-slate-500')}>
+              {g.label}
+              {all.length > 0 && <span className={cx('rounded-full px-2 text-xs font-bold', nCrit > 0 ? 'bg-rose-500 text-white' : 'bg-amber-100 text-amber-700')}>{all.length}</span>}
+            </button>
+          );
+        })}
+      </div>
+
+      {lab.status === 'idle' && shown.length === 0 && <p className="mb-4 rounded-2xl bg-emerald-50 p-3 text-sm text-emerald-700">{group === 'stock' ? 'Склад у нормі — сповіщень немає.' : 'Настоювання й зв’язки в нормі — сповіщень немає.'}</p>}
       {list('Критичні', 'text-rose-600', crit)}
       {list('Увага', 'text-amber-600', warn)}
 

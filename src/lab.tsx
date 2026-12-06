@@ -6,6 +6,10 @@ const SEEN_KEY = 'routine.lab.seen';
 const POLL_MS = 60_000;
 
 export interface LabItem { id: string; level: 'critical' | 'warning'; title: string; body: string }
+export type LabGroup = 'stock' | 'batches';
+/** Склад — залишки (`stock:*`); Заміси — настоювання, зв'язки міксів і все інше (`infusion:*`, `integrity:*`, …). */
+export const groupOf = (i: LabItem): LabGroup => (i.id.startsWith('stock:') ? 'stock' : 'batches');
+
 export type LabStatus = 'idle' | 'loading' | 'offline' | 'error';
 interface Cfg { notifierUrl: string; appUrl: string }
 const DEFAULTS: Cfg = { notifierUrl: 'http://127.0.0.1:8502', appUrl: 'http://127.0.0.1:8501' };

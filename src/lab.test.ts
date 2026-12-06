@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pickNew, type LabItem } from './lab';
+import { groupOf, pickNew, type LabItem } from './lab';
 
 const it1 = (id: string, level: LabItem['level'] = 'critical'): LabItem => ({ id, level, title: id, body: '' });
 
@@ -16,5 +16,13 @@ describe('pickNew', () => {
   it('treats an overdue infusion going from "done" to "late" as a new alert', () => {
     const seen = pickNew([it1('infusion:3:done', 'warning')], new Set()).seenNext;
     expect(pickNew([it1('infusion:3:late')], seen).fresh.map((i) => i.id)).toEqual(['infusion:3:late']);
+  });
+});
+
+describe('groupOf', () => {
+  it('splits stock alerts from batch-related ones', () => {
+    expect(groupOf(it1('stock:TT-11:low'))).toBe('stock');
+    expect(groupOf(it1('infusion:3:late'))).toBe('batches');
+    expect(groupOf(it1('integrity:123'))).toBe('batches');
   });
 });
