@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import type { Occurrence } from '../types';
 import { addDays, endOfWeek, fmtDay, today } from '../lib/date';
 import { occurrencesInRange } from '../lib/schedule';
@@ -6,7 +6,9 @@ import { tally } from '../lib/stats';
 import { useStore } from '../store';
 import { useTrello } from '../trello';
 import { OccRow } from './OccRow';
-import { Btn, Empty } from './ui';
+import { Btn, Empty, cx } from './ui';
+
+const BOARD_KEY = 'routine.work.board';
 
 const isWork = (o: Occurrence) => o.item.category === 'work' || !!o.item.trelloId;
 
@@ -17,10 +19,19 @@ export function WorkView({ onOpen, onNew, onOpenSettings }: { onOpen: (o: Occurr
   const weekEnd = endOfWeek(td);
   const tomorrow = addDays(td, 1);
 
-  const all = useMemo(() => {
+  // Sub-tabs: all work, one per synced Trello board, and work tasks that are not in Trello.
+  const boards = trello.cfg.knownBoards.filter((b) => trello.cfg.boards.includes(b.id));
+  const [picked, setPicked] = useState<string>(() => localStorage.getItem(BOARD_KEY) ?? 'all');
+  const pick = (id: string) => { setPicked(id); try { localStorage.setItem(BOARD_KEY, id); } catch { /* ignore */ } };
+
+  const everything = useMemo(() => {
     const { occurrences } = occurrencesInRange(data.items, data.overrides, addDays(td, -30), addDays(td, 60));
     return occurrences.filter(isWork);
   }, [data.items, data.overrides, td]);
+  const hasLocal = everything.some((o) => !o.item.trelloId);
+  const board = picked === 'all' || picked === 'local' || boards.some((b) => b.id === picked) ? picked : 'all';
+  const all = everything.filter((o) => board === 'all' || (board === 'local' ? !o.item.trelloId : o.item.trelloBoard === board));
+  const undated = trello.undated.filter((c) => board === 'all' || (board !== 'local' && c.idBoard === board));
 
   const overdue = all.filter((o) => o.date < td && o.status === 'pending');
   const sections = [
@@ -71,6 +82,16 @@ export function WorkView({ onOpen, onNew, onOpenSettings }: { onOpen: (o: Occurr
         </button>
       )}
 
+      {(boards.length > 0 || hasLocal) && (
+        <div role="tablist" aria-label="Дошки" className="-mx-1 mb-4 flex gap-1.5 overflow-x-auto px-1 pb-1">
+          {[{ id: 'all', name: 'Усі' }, ...boards, ...(hasLocal && boards.length > 0 ? [{ id: 'local', name: 'Без Trello' }] : [])].map((b) => (
+            <button key={b.id} role="tab" aria-selected={board === b.id} onClick={() => pick(b.id)} className={cx('min-h-9 shrink-0 rounded-full border px-3.5 text-sm', board === b.id ? 'border-indigo-600 bg-indigo-600 font-medium text-white' : 'border-slate-200 bg-white text-slate-600')}>
+              {b.name}
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="mb-4 grid grid-cols-3 gap-2">
         {[
           { l: 'Відкрито', v: String(openCount) },
@@ -102,11 +123,11 @@ export function WorkView({ onOpen, onNew, onOpenSettings }: { onOpen: (o: Occurr
         </section>
       ))}
 
-      {trello.undated.length > 0 && (
+      {undated.length > 0 && (
         <section className="mb-5">
-          <h2 className="mb-2 text-sm font-semibold text-slate-600">Trello без терміну ({trello.undated.length})</h2>
+          <h2 className="mb-2 text-sm font-semibold text-slate-600">Trello без терміну ({undated.length})</h2>
           <div className="flex flex-col gap-2">
-            {trello.undated.map((c) => (
+            {undated.map((c) => (
               <div key={c.id} className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2 pl-3 shadow-sm">
                 <div className="min-w-0 flex-1 py-1">
                   <div className="truncate font-medium">{c.name}</div>
@@ -120,7 +141,7 @@ export function WorkView({ onOpen, onNew, onOpenSettings }: { onOpen: (o: Occurr
         </section>
       )}
 
-      {all.length === 0 && trello.undated.length === 0 && <Empty title="Робочих задач поки немає" hint="Додайте задачу в категорії «Робота» або підключіть Trello в розділі «Ще»." action={<Btn variant="primary" onClick={onNew}>+ Задача</Btn>} />}
+      {all.length === 0 && undated.length === 0 && <Empty title="Робочих задач поки немає" hint="Додайте задачу в категорії «Робота» або підключіть Trello в розділі «Ще»." action={<Btn variant="primary" onClick={onNew}>+ Задача</Btn>} />}
     </div>
   );
 }

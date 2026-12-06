@@ -36,7 +36,8 @@ function validItem(i: unknown): i is Item {
     (x.gcalId === undefined || typeof x.gcalId === 'string') &&
     (x.gcalCal === undefined || typeof x.gcalCal === 'string') &&
     (x.trelloId === undefined || typeof x.trelloId === 'string') &&
-    (x.link === undefined || typeof x.link === 'string')
+    (x.link === undefined || typeof x.link === 'string') &&
+    (x.trelloBoard === undefined || typeof x.trelloBoard === 'string')
   );
 }
 

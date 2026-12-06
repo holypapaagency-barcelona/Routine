@@ -99,7 +99,8 @@ export function planTrello(
       if (f.date < today || (tomb !== undefined && remoteTs <= tomb)) continue;
       const item: Item = {
         id: itemId, trelloId: card.id, title: card.name.trim() || '(без назви)', category: 'work', startDate: f.date, time: f.time,
-        recurrence: { type: 'once' }, durationMin: 30, remindBefore: 10, ...(card.shortUrl ? { link: card.shortUrl } : {}),
+        recurrence: { type: 'once' }, durationMin: 30, remindBefore: 10,
+        ...(card.shortUrl ? { link: card.shortUrl } : {}), ...(card.idBoard ? { trelloBoard: card.idBoard } : {}),
       };
       plan.actions.push({ t: 'importItem', item, done: card.dueComplete });
       continue;
@@ -111,14 +112,16 @@ export function planTrello(
     const moveDiff = f.date !== occ.date || f.time !== (occ.time ?? f.time);
     const doneDiff = card.dueComplete !== appDone;
     const titleDiff = card.name.trim() !== existing.title;
-    const linkDiff = !!card.shortUrl && existing.link !== card.shortUrl;
-    if (linkDiff && !moveDiff && !doneDiff && !titleDiff) { plan.actions.push({ t: 'importItem', item: { ...existing, link: card.shortUrl } }); continue; }
+    // Card metadata (URL, board) is always taken from Trello, independent of who edited last.
+    const meta = { ...(card.shortUrl ? { link: card.shortUrl } : {}), ...(card.idBoard ? { trelloBoard: card.idBoard } : {}) };
+    const metaDiff = (!!card.shortUrl && existing.link !== card.shortUrl) || (!!card.idBoard && existing.trelloBoard !== card.idBoard);
+    if (metaDiff && !moveDiff && !doneDiff && !titleDiff) { plan.actions.push({ t: 'importItem', item: { ...existing, ...meta } }); continue; }
     if (!moveDiff && !doneDiff && !titleDiff) continue;
 
     if (remoteTs > appTs) {
       if (moveDiff) plan.actions.push({ t: 'move', occ, date: f.date, time: f.time });
       if (doneDiff) plan.actions.push({ t: 'status', occ, status: card.dueComplete ? 'done' : 'pending' });
-      if (titleDiff) plan.actions.push({ t: 'importItem', item: { ...existing, title: card.name.trim() || existing.title } });
+      if (titleDiff) plan.actions.push({ t: 'importItem', item: { ...existing, ...meta, title: card.name.trim() || existing.title } });
     } else {
       plan.patches.push({ id: card.id, body: { name: existing.title, due: dueIso(occ.date, occ.time), dueComplete: String(appDone) } });
     }

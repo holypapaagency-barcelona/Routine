@@ -38,6 +38,8 @@ export interface Item {
   trelloId?: string;
   /** Link to the external card/event (Trello). */
   link?: string;
+  /** Trello board id the card belongs to. */
+  trelloBoard?: string;
 }
 
 /** Per-occurrence correction, keyed by item + ORIGINAL (rule-generated) date. */

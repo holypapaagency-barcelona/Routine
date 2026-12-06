@@ -92,7 +92,7 @@ export function TrelloProvider({ children }: { children: ReactNode }) {
       const r: TrelloResult = { imported: 0, pulled: 0, pushed: 0, created: 0, removed: 0 };
 
       await pool(plan.patches.map((p) => async () => { await putCard(auth, p.id, p.body); r.pushed++; }));
-      await pool(plan.creates.map((p) => async () => { const card = await createCard(auth, p.body); upsertItem({ ...p.item, trelloId: card.id, ...(card.shortUrl ? { link: card.shortUrl } : {}) }); r.created++; }));
+      await pool(plan.creates.map((p) => async () => { const card = await createCard(auth, p.body); upsertItem({ ...p.item, trelloId: card.id, ...(card.shortUrl ? { link: card.shortUrl } : {}), ...(card.idBoard ? { trelloBoard: card.idBoard } : {}) }); r.created++; }));
 
       const fresh: string[] = [];
       for (const a of plan.actions) {

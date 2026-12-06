@@ -73,3 +73,13 @@ describe('card link', () => {
     expect(planTrello([{ ...old, link: 'https://trello.com/c/abc' }], {}, {}, [c], TODAY).actions).toHaveLength(0);
   });
 });
+
+describe('board metadata', () => {
+  it('stores the board on import and backfills it for older items', () => {
+    const c = card({ idBoard: 'B1', shortUrl: 'https://trello.com/c/abc' });
+    expect(planTrello([], {}, {}, [c], TODAY).actions[0]).toMatchObject({ t: 'importItem', item: { trelloBoard: 'B1' } });
+    const old: Item = { id: 'trello-c1', trelloId: 'c1', title: 'Написати звіт', category: 'work', startDate: local.date, time: local.time, recurrence: { type: 'once' }, durationMin: 30, remindBefore: 10, updatedAt: 5000, link: 'https://trello.com/c/abc' };
+    expect(planTrello([old], {}, {}, [c], TODAY).actions).toEqual([{ t: 'importItem', item: { ...old, trelloBoard: 'B1' } }]);
+    expect(planTrello([{ ...old, trelloBoard: 'B2' }], {}, {}, [c], TODAY).actions).toEqual([{ t: 'importItem', item: { ...old, trelloBoard: 'B1' } }]); // card moved to another board
+  });
+});
