@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { Occurrence } from '../types';
 import { addDays, fmtDay, nowTime, timeToMin, today } from '../lib/date';
 import { NOTICE_EVENT, type Notice } from '../lib/notice';
 import { systemNotify } from '../lib/notify';
@@ -20,6 +21,8 @@ function loadFired(): Set<string> {
 export function useReminders() {
   const { data } = useStore();
   const [toasts, setToasts] = useState<Toast[]>([]);
+  /** Due reminders waiting for a decision in the «Почати / Завершити» dialog. */
+  const [prompts, setPrompts] = useState<Occurrence[]>([]);
   const fired = useRef<Set<string>>(loadFired());
   const dataRef = useRef(data);
   dataRef.current = data;
@@ -51,7 +54,13 @@ export function useReminders() {
         setToasts((p) => [...p, { id, title, body }]);
         void systemNotify(title, body, id);
       };
-      for (const o of due) raise(reminderId(o), `${o.item.trelloId ? '📋 ' : ''}${o.item.title}`, `${o.time}${o.durationMin ? ` · ${o.durationMin} хв` : ''}`);
+      for (const o of due) {
+        const title = `${o.item.trelloId ? '📋 ' : ''}${o.item.title}`;
+        const body = `${o.time}${o.durationMin ? ` · ${o.durationMin} хв` : ''}`;
+        fired.current.add(reminderId(o));
+        setPrompts((p) => (p.some((x) => x.key === o.key) ? p : [...p, o]));
+        void systemNotify(title, body, reminderId(o), { key: o.key, actions: [{ action: 'start', title: 'Почати' }, { action: 'finish', title: 'Завершити' }] });
+      }
       for (const o of overdue) raise(overdueId(o, day), `⏰ Прострочено: ${o.item.title}`, `Trello · було ${fmtDay(o.date)}${o.time ? ` ${o.time}` : ''}`);
       try { localStorage.setItem(FIRED_KEY, JSON.stringify({ day, ids: [...fired.current] })); } catch { /* ignore */ }
     };
@@ -62,7 +71,13 @@ export function useReminders() {
     return () => { clearInterval(iv); document.removeEventListener('visibilitychange', onVis); };
   }, []);
 
-  return { toasts, dismiss: (id: string) => setToasts((p) => p.filter((t) => t.id !== id)) };
+  return {
+    toasts,
+    dismiss: (id: string) => setToasts((p) => p.filter((t) => t.id !== id)),
+    prompts,
+    closePrompt: (key: string) => setPrompts((p) => p.filter((x) => x.key !== key)),
+    openPrompt: (o: Occurrence) => setPrompts((p) => (p.some((x) => x.key === o.key) ? p : [...p, o])),
+  };
 }
 
 function loadFiredDayChanged() {

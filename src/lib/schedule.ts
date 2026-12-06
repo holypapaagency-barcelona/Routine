@@ -36,6 +36,7 @@ export function buildOcc(item: Item, origin: DateStr, ov: Override | undefined):
     durationMin: ov?.durationMin ?? item.durationMin,
     status: ov?.status ?? 'pending',
   };
+  if (ov?.spentSec) occ.spentSec = ov.spentSec;
   if (date !== origin) occ.movedFrom = origin;
   return occ;
 }
@@ -86,6 +87,13 @@ export function occurrencesInRange(
 
 export const occurrencesOn = (items: Item[], overrides: Record<string, Override>, date: DateStr) =>
   occurrencesInRange(items, overrides, date, date);
+
+/** Rebuilds an occurrence from its key (`itemId|originDate`), e.g. when a notification button is tapped. */
+export function findOcc(items: Item[], overrides: Record<string, Override>, key: string): Occurrence | undefined {
+  const [id, origin] = key.split('|') as [string, string];
+  const item = items.find((i) => i.id === id);
+  return item && origin ? buildOcc(item, origin, overrides[key]) : undefined;
+}
 
 export const nextDay = (d: DateStr) => addDays(d, 1);
 

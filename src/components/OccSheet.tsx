@@ -3,6 +3,7 @@ import type { Occurrence, Status } from '../types';
 import { addDays, fmtDay, isTimeStr } from '../lib/date';
 import { STATUS_LABEL } from '../lib/schedule';
 import { useStore } from '../store';
+import { fmtSpent } from '../lib/timer';
 import { Btn, Field, Modal, STATUS_STYLE, cx, inputCls } from './ui';
 
 const STATUSES: Status[] = ['done', 'partial', 'skipped', 'pending'];
@@ -44,6 +45,7 @@ export function OccSheet({ occ, onClose, onEditItem }: { occ: Occurrence; onClos
         ))}
       </div>
 
+      {occ.spentSec ? <p className="mb-3 text-sm text-slate-500">⏱ Витрачено: <b>{fmtSpent(occ.spentSec)}</b>{occ.durationMin ? ` з ${occ.durationMin} хв` : ''}</p> : null}
       <div className="mb-3 flex gap-2">
         <Btn variant="soft" className="flex-1" onClick={() => { move([occ], addDays(occ.date, 1), occ.time); onClose(); }}>→ Завтра</Btn>
         <Btn variant="soft" className="flex-1" onClick={() => { move([occ], addDays(occ.date, 7), occ.time); onClose(); }}>→ +7 днів</Btn>

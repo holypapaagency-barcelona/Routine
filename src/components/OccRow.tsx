@@ -36,6 +36,7 @@ export function OccRow({
           <span className="inline-flex items-center gap-1"><i className="inline-block size-2 rounded-full" style={{ background: cat.color }} />{cat.label}</span>
           {occ.movedFrom && <span className="text-indigo-600">↪ з {fmtDay(occ.movedFrom)}</span>}
           {ghost && <span className="text-indigo-600">→ {fmtDay(occ.ghost!.to)}{occ.ghost!.time ? ` ${occ.ghost!.time}` : ''}</span>}
+          {occ.spentSec ? <span className="text-indigo-600">⏱ {Math.max(1, Math.round(occ.spentSec / 60))} хв</span> : null}
           {occ.status === 'partial' && <span className="text-amber-600">частково</span>}
           {occ.status === 'skipped' && <span className="text-rose-600">пропущено</span>}
         </div>

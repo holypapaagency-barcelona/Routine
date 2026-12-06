@@ -39,6 +39,8 @@ export interface Bucket {
   tally: Tally;
   /** percent 0..100 or null */
   pct: number | null;
+  /** Minutes actually spent (task timer) in the bucket. */
+  spentMin: number;
 }
 
 export type Period = 'day' | 'week' | 'month';
@@ -68,7 +70,8 @@ export function buckets(
   const { occurrences } = occurrencesInRange(items, overrides, spans[0]!.from, spans[spans.length - 1]!.to);
   return spans.map(({ from, to }) => {
     const t = tally(countable(occurrences.filter((o) => o.date >= from && o.date <= to), today));
-    return { label: labeler(from, to), from, to, tally: t, pct: t.rate === null ? null : Math.round(t.rate * 100) };
+    const spentMin = Math.round(occurrences.filter((o) => o.date >= from && o.date <= to && o.date <= today).reduce((s, o) => s + (o.spentSec ?? 0), 0) / 60);
+    return { label: labeler(from, to), from, to, tally: t, pct: t.rate === null ? null : Math.round(t.rate * 100), spentMin };
   });
 }
 
@@ -142,4 +145,26 @@ export function byCategory(occs: Occurrence[]) {
   const m = new Map<string, Occurrence[]>();
   for (const o of occs) m.set(o.item.category, [...(m.get(o.item.category) ?? []), o]);
   return [...m.entries()].map(([category, list]) => ({ category, tally: tally(list) }));
+}
+
+/** Minutes spent per category / per task (task timer), biggest first. */
+export function timeSpent(occs: Occurrence[]) {
+  const cat = new Map<string, number>();
+  const task = new Map<string, { title: string; category: string; sec: number }>();
+  let total = 0;
+  for (const o of occs) {
+    const s = o.spentSec ?? 0;
+    if (!s) continue;
+    total += s;
+    cat.set(o.item.category, (cat.get(o.item.category) ?? 0) + s);
+    const t = task.get(o.item.id) ?? { title: o.item.title, category: o.item.category, sec: 0 };
+    t.sec += s;
+    task.set(o.item.id, t);
+  }
+  const byMin = (sec: number) => Math.round(sec / 60);
+  return {
+    totalMin: byMin(total),
+    categories: [...cat.entries()].map(([category, sec]) => ({ category, min: byMin(sec) })).sort((a, b) => b.min - a.min),
+    tasks: [...task.values()].map((t) => ({ ...t, min: byMin(t.sec) })).sort((a, b) => b.min - a.min).slice(0, 8),
+  };
 }

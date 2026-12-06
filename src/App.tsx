@@ -13,6 +13,8 @@ import { SettingsView } from './components/SettingsView';
 import { ItemForm } from './components/ItemForm';
 import { OccSheet } from './components/OccSheet';
 import { useReminders } from './components/useReminders';
+import { useSession } from './components/useSession';
+import { ReminderDialog, TimerBar } from './components/SessionUi';
 import { cx } from './components/ui';
 import { useSync } from './sync';
 
@@ -32,7 +34,8 @@ export function App() {
   const [date, setDate] = useState<DateStr>(today());
   const [occ, setOcc] = useState<Occurrence | null>(null);
   const [form, setForm] = useState<{ id?: string; category?: string } | null>(null);
-  const { toasts, dismiss } = useReminders();
+  const { toasts, dismiss, prompts, closePrompt, openPrompt } = useReminders();
+  const session = useSession(openPrompt);
   const sync = useSync();
   const lab = useLab();
   const vdm = useVdm();
@@ -90,7 +93,7 @@ export function App() {
       </main>
 
       {tab !== 'settings' && tab !== 'stats' && tab !== 'work' && tab !== 'lab' && tab !== 'vdm' && (
-        <button aria-label="Додати справу" title="Нова справа (N)" onClick={() => setForm({})} className="safe-b fixed bottom-20 right-4 z-30 grid size-14 place-items-center rounded-full bg-indigo-600 text-3xl text-white shadow-lg active:scale-95 md:bottom-8 md:right-8">+</button>
+        <button aria-label="Додати справу" title="Нова справа (N)" onClick={() => setForm({})} className={cx('safe-b fixed right-4 z-30 grid size-14 place-items-center rounded-full bg-indigo-600 text-3xl text-white shadow-lg active:scale-95 md:bottom-8 md:right-8', session.timer ? 'bottom-40' : 'bottom-20')}>+</button>
       )}
 
       <div className="fixed inset-x-3 top-3 z-[60] flex flex-col gap-2 md:left-auto md:w-96" aria-live="polite">
@@ -103,6 +106,16 @@ export function App() {
         ))}
       </div>
 
+      {session.timer && <TimerBar timer={session.timer} now={session.now} onFinish={session.stop} />}
+      {prompts[0] && (
+        <ReminderDialog
+          occ={prompts[0]}
+          running={session.timer?.key === prompts[0].key}
+          onStart={() => { session.start(prompts[0]!); closePrompt(prompts[0]!.key); }}
+          onFinish={() => { session.complete(prompts[0]!.key); closePrompt(prompts[0]!.key); }}
+          onClose={() => closePrompt(prompts[0]!.key)}
+        />
+      )}
       {occ && <OccSheet occ={occ} onClose={() => setOcc(null)} onEditItem={(id) => { setOcc(null); setForm({ id }); }} />}
       {form && <ItemForm itemId={form.id} defaultCategory={form.category} defaultDate={date} onClose={() => setForm(null)} />}
     </div>

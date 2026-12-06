@@ -47,6 +47,7 @@ function validOverride(o: unknown): o is Override {
   if (x.status !== undefined && !STATUSES.includes(x.status as Status)) return false;
   if (x.time !== undefined && !isTimeStr(x.time)) return false;
   if (x.updatedAt !== undefined && typeof x.updatedAt !== 'number') return false;
+  if (x.spentSec !== undefined && (typeof x.spentSec !== 'number' || x.spentSec < 0)) return false;
   if (x.moveTo !== undefined) {
     const m = x.moveTo as Record<string, unknown> | null;
     if (!m || !isDateStr(m.date) || (m.time !== undefined && !isTimeStr(m.time))) return false;

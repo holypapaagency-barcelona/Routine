@@ -13,11 +13,14 @@ export async function requestPermission(): Promise<Perm> {
 }
 
 /** System notification when allowed; prefers the service worker (required on Android). Returns true if shown. */
-export async function systemNotify(title: string, body: string, tag: string): Promise<boolean> {
+export interface NotifyExtra { key?: string; actions?: { action: string; title: string }[]; ring?: boolean }
+
+export async function systemNotify(title: string, body: string, tag: string, extra: NotifyExtra = {}): Promise<boolean> {
   if (permission() !== 'granted') return false;
   try {
     const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : undefined;
-    if (reg) await reg.showNotification(title, { body, tag, icon: ICON, badge: ICON });
+    const opts = { body, tag, icon: ICON, badge: ICON, data: { key: extra.key }, ...(extra.ring ? { renotify: true, requireInteraction: true, vibrate: [400, 150, 400, 150, 400] } : {}) };
+    if (reg) await reg.showNotification(title, { ...opts, ...(extra.actions ? { actions: extra.actions } : {}) } as NotificationOptions);
     else new Notification(title, { body, tag, icon: ICON });
     return true;
   } catch {

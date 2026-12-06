@@ -3,9 +3,10 @@ import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Too
 import { categoryOf } from '../types';
 import { WEEKDAYS_SHORT, fmtDay, today, weekday } from '../lib/date';
 import { occurrencesInRange } from '../lib/schedule';
-import { buckets, byCategory, countable, overallStreak, routineStats, tally, type Period } from '../lib/stats';
+import { buckets, byCategory, countable, overallStreak, routineStats, tally, timeSpent, type Period } from '../lib/stats';
 import { useStore } from '../store';
 import { Empty, cx } from './ui';
+import { fmtSpent } from '../lib/timer';
 
 const PERIODS: { id: Period; label: string; count: number; days: number }[] = [
   { id: 'day', label: 'День', count: 14, days: 14 },
@@ -33,8 +34,10 @@ export function StatsView() {
   }, [data, series, td]);
   const total = tally(range);
   const cats = byCategory(range).filter((c) => c.tally.scheduled > 0).map((c) => ({ name: categoryOf(c.category).label, color: categoryOf(c.category).color, pct: Math.round((c.tally.rate ?? 0) * 100), n: c.tally.scheduled }));
+  const spent = timeSpent(range);
+  const maxCat = Math.max(1, ...spent.categories.map((c) => c.min));
   const hasData = total.scheduled > 0;
-  const trendData = series.map((b) => ({ name: b.label, pct: b.pct, done: b.tally.done, total: b.tally.scheduled }));
+  const trendData = series.map((b) => ({ name: b.label, pct: b.pct, done: b.tally.done, total: b.tally.scheduled, spent: b.spentMin }));
 
   return (
     <div className="mx-auto grid max-w-6xl items-start gap-4 lg:grid-cols-2">
@@ -85,6 +88,35 @@ export function StatsView() {
               </ResponsiveContainer>
             </div>
           </Card>
+
+          <div className="lg:col-span-2"><Card title={`Час із таймера: ${fmtSpent(spent.totalMin * 60)}`}>
+            {spent.totalMin === 0 ? <p className="text-sm text-slate-500">Натисніть «Почати» у нагадуванні — витрачений час зʼявиться тут.</p> : (
+              <div className="grid gap-4 lg:grid-cols-2">
+                <div className="h-48">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={trendData} margin={{ left: -20, right: 8, top: 4 }}>
+                      <CartesianGrid stroke="#e2e8f0" vertical={false} />
+                      <XAxis dataKey="name" tick={{ fontSize: 13 }} interval="preserveStartEnd" />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 13 }} unit=" хв" />
+                      <Tooltip formatter={(v) => [fmtSpent(Number(v) * 60), 'Витрачено']} />
+                      <Bar dataKey="spent" name="Витрачено" fill="#4f46e5" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+                <div className="flex flex-col gap-2">
+                  {spent.categories.map((c) => (
+                    <div key={c.category}>
+                      <div className="mb-0.5 flex justify-between text-sm"><span>{categoryOf(c.category).label}</span><span className="font-medium">{fmtSpent(c.min * 60)}</span></div>
+                      <div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full" style={{ width: `${(c.min / maxCat) * 100}%`, background: categoryOf(c.category).color }} /></div>
+                    </div>
+                  ))}
+                  <div className="mt-2 border-t border-slate-100 pt-2 text-sm">
+                    {spent.tasks.map((t) => <div key={t.title} className="flex justify-between py-0.5"><span className="truncate pr-2">{t.title}</span><span className="text-slate-500">{fmtSpent(t.min * 60)}</span></div>)}
+                  </div>
+                </div>
+              </div>
+            )}
+          </Card></div>
 
           <Card title="За категоріями, %">
             <div className="flex flex-col gap-2">

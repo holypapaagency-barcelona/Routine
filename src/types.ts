@@ -48,6 +48,8 @@ export interface Override {
   moveTo?: { date: DateStr; time?: TimeStr };
   time?: TimeStr;
   durationMin?: number;
+  /** Seconds actually spent on this occurrence (task timer). */
+  spentSec?: number;
   updatedAt?: number;
 }
 
@@ -75,6 +77,8 @@ export interface Occurrence {
   time?: TimeStr;
   durationMin: number;
   status: Status;
+  /** Seconds actually spent (from the timer). */
+  spentSec?: number;
   movedFrom?: DateStr;
   /** Ghost = placeholder on the origin day for an occurrence moved elsewhere. */
   ghost?: { to: DateStr; time?: TimeStr };

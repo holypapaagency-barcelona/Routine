@@ -33,7 +33,7 @@ export default defineConfig({
           { src: 'pwa-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
-      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,ico}'], navigateFallback: `${base}index.html` },
+      workbox: { importScripts: ['notify-sw.js'], globPatterns: ['**/*.{js,css,html,svg,png,ico}'], navigateFallback: `${base}index.html` },
       devOptions: { enabled: false },
     }),
     ...(useHttps ? [basicSsl()] : []),
