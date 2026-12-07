@@ -1,6 +1,6 @@
 import type { Occurrence, Status } from '../types';
 import { categoryOf } from '../types';
-import { fmtDay } from '../lib/date';
+import { fmtDay, today } from '../lib/date';
 import { STATUS_STYLE, cx } from './ui';
 
 const NEXT: Record<Status, Status> = { pending: 'done', done: 'pending', partial: 'done', skipped: 'pending' };
@@ -18,8 +18,9 @@ export function OccRow({
   const cat = categoryOf(occ.item.category);
   const st = STATUS_STYLE[occ.status];
   const ghost = !!occ.ghost;
+  const overdue = !ghost && occ.status === 'pending' && occ.date < today();
   return (
-    <div className={cx('flex items-center gap-2 rounded-2xl border bg-white p-2 pl-3 shadow-sm', selected ? 'border-indigo-500 ring-2 ring-indigo-100' : 'border-slate-200', ghost && 'opacity-60')}>
+    <div className={cx('flex items-center gap-2 rounded-2xl border p-2 pl-3 shadow-sm', overdue ? 'border-rose-300 border-l-4 border-l-rose-500 bg-rose-50' : 'bg-white', selected ? 'border-indigo-500 ring-2 ring-indigo-100' : !overdue && 'border-slate-200', ghost && 'opacity-60')}>
       <button
         aria-label={selecting ? 'Вибрати' : 'Змінити статус'}
         disabled={ghost}
@@ -37,6 +38,7 @@ export function OccRow({
           {occ.movedFrom && <span className="text-indigo-600">↪ з {fmtDay(occ.movedFrom)}</span>}
           {ghost && <span className="text-indigo-600">→ {fmtDay(occ.ghost!.to)}{occ.ghost!.time ? ` ${occ.ghost!.time}` : ''}</span>}
           {occ.spentSec ? <span className="text-indigo-600">⏱ {Math.max(1, Math.round(occ.spentSec / 60))} хв</span> : null}
+          {overdue && <span className="rounded-full bg-rose-100 px-2 font-medium text-rose-700">⏰ прострочено</span>}
           {occ.status === 'partial' && <span className="text-amber-600">частково</span>}
           {occ.status === 'skipped' && <span className="text-rose-600">пропущено</span>}
         </div>
