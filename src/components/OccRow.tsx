@@ -19,8 +19,10 @@ export function OccRow({
   const st = STATUS_STYLE[occ.status];
   const ghost = !!occ.ghost;
   const overdue = !ghost && occ.status === 'pending' && occ.date < today();
+  /** Overdue or skipped: pink background in a red frame. */
+  const missed = overdue || (!ghost && occ.status === 'skipped');
   return (
-    <div className={cx('flex items-center gap-2 rounded-2xl border p-2 pl-3 shadow-sm', overdue ? 'border-rose-300 border-l-4 border-l-rose-500 bg-rose-50' : 'bg-white', selected ? 'border-indigo-500 ring-2 ring-indigo-100' : !overdue && 'border-slate-200', ghost && 'opacity-60')}>
+    <div className={cx('flex items-center gap-2 rounded-2xl border p-2 pl-3 shadow-sm', missed ? 'border-rose-300 border-l-4 border-l-rose-500 bg-rose-50' : 'bg-white', selected ? 'border-indigo-500 ring-2 ring-indigo-100' : !missed && 'border-slate-200', ghost && 'opacity-60')}>
       <button
         aria-label={selecting ? 'Вибрати' : 'Змінити статус'}
         disabled={ghost}
