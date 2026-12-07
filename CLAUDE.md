@@ -1,4 +1,4 @@
-# CLAUDE.md — правила роботи в проєкті Routine
+# CLAUDE.md — правила роботи в проєкті Routine VdM
 
 ## Роль і стандарт якості
 Працюй як команда рівня Staff/Principal:

@@ -115,7 +115,7 @@ export function LabProvider({ children }: { children: ReactNode }) {
       // Not running / blocked (other device, Safari, browser denied local-network access): fall back to the Drive relay.
       if (e instanceof TypeError && (await pullRelay())) return;
       setStatus(e instanceof TypeError ? 'offline' : 'error');
-      setMessage(e instanceof TypeError ? (driveClient() ? 'Даних ще немає: відкрийте Routine у Chrome на комп’ютері, де працює сервер сповіщень' : 'Сервер сповіщень недоступний. Увімкніть синхронізацію Google у «Ще», щоб бачити сповіщення з комп’ютера') : (e as Error).message);
+      setMessage(e instanceof TypeError ? (driveClient() ? 'Даних ще немає: відкрийте Routine VdM у Chrome на комп’ютері, де працює сервер сповіщень' : 'Сервер сповіщень недоступний. Увімкніть синхронізацію Google у «Ще», щоб бачити сповіщення з комп’ютера') : (e as Error).message);
     } finally { inflight.current = false; }
   }, []);
 

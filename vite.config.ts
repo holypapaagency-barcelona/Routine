@@ -18,8 +18,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'Routine — планувальник рутин',
-        short_name: 'Routine',
+        name: 'Routine VdM — планувальник рутин',
+        short_name: 'Routine VdM',
         description: 'Розклад, рутини, нагадування та графіки прогресу',
         lang: 'uk',
         start_url: base,

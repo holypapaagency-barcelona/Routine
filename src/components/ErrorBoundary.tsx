@@ -6,7 +6,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error?: 
   state: { error?: Error } = {};
   static getDerivedStateFromError(error: Error) { return { error }; }
   componentDidCatch(error: Error) {
-    console.error('[Routine] tab crashed', error);
+    console.error('[Routine VdM] tab crashed', error);
     const stale = /dynamically imported module|Importing a module script failed|Loading chunk/i.test(error.message);
     if (stale && sessionStorage.getItem('routine.reloaded') !== '1') {
       sessionStorage.setItem('routine.reloaded', '1');

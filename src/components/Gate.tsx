@@ -36,7 +36,7 @@ export function Gate({ children }: { children: ReactNode }) {
     <div className="grid h-full place-items-center p-6">
       <div className="w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-lg">
         <div className="mb-2 text-4xl">🔒</div>
-        <h1 className="mb-1 text-xl font-bold">Routine</h1>
+        <h1 className="mb-1 text-xl font-bold">Routine VdM</h1>
         {state.s === 'checking' && <p className="text-slate-500">Перевірка акаунта Google…</p>}
         {state.s !== 'checking' && (
           <>

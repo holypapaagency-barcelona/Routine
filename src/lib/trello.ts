@@ -24,7 +24,7 @@ export interface TrelloBoard { id: string; name: string }
 export interface TrelloList { id: string; name: string; boardId: string }
 
 export const authorizeUrl = (key: string) =>
-  `https://trello.com/1/authorize?expiration=never&name=Routine&scope=read,write&response_type=token&key=${encodeURIComponent(key)}`;
+  `https://trello.com/1/authorize?expiration=never&name=Routine%20VdM&scope=read,write&response_type=token&key=${encodeURIComponent(key)}`;
 
 async function call<T>(a: TrelloAuth, method: string, path: string, params: Record<string, string> = {}): Promise<T> {
   const q = new URLSearchParams({ ...params, key: a.key, token: a.token });

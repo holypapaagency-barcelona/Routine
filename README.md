@@ -1,4 +1,4 @@
-# Routine — PWA-планувальник рутин
+# Routine VdM — PWA-планувальник рутин
 
 React 19 + Vite + TypeScript + Tailwind v4 + Recharts. Дані в `localStorage` (експорт/імпорт JSON), офлайн через service worker, синхронізація між пристроями через Google Drive. Хостинг — GitHub Pages (деплой із `main` через GitHub Actions).
 
