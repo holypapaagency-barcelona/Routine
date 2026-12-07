@@ -87,7 +87,7 @@ export function App() {
         <ErrorBoundary key={tab}>
         {tab === 'day' && <DayView date={date} setDate={setDate} onOpen={setOcc} onNew={() => setForm({})} />}
         {tab === 'week' && <WeekView date={date} setDate={setDate} onOpen={setOcc} goDay={goDay} />}
-        {tab === 'work' && <WorkView onOpen={setOcc} onNew={() => setForm({ category: 'work' })} onOpenSettings={() => setTab('settings')} />}
+        {tab === 'work' && <WorkView onOpen={setOcc} onOpenSettings={() => setTab('settings')} />}
         {tab === 'lab' && <LabView />}
         {tab === 'vdm' && <VdmView />}
         {tab === 'stats' && <Suspense fallback={<div className="p-8 text-center text-slate-400">Завантаження…</div>}><StatsView /></Suspense>}

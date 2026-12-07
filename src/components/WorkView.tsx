@@ -10,16 +10,17 @@ import { Btn, Empty, cx } from './ui';
 
 const BOARD_KEY = 'routine.work.board';
 
-const isWork = (o: Occurrence) => o.item.category === 'work' || !!o.item.trelloId;
+/** Work shows Trello cards only. */
+const isWork = (o: Occurrence) => !!o.item.trelloId;
 
-export function WorkView({ onOpen, onNew, onOpenSettings }: { onOpen: (o: Occurrence) => void; onNew: () => void; onOpenSettings: () => void }) {
+export function WorkView({ onOpen, onOpenSettings }: { onOpen: (o: Occurrence) => void; onOpenSettings: () => void }) {
   const { data, setStatus, move } = useStore();
   const trello = useTrello();
   const td = today();
   const weekEnd = endOfWeek(td);
   const tomorrow = addDays(td, 1);
 
-  // Sub-tabs: all work, one per synced Trello board, and work tasks that are not in Trello.
+  // Sub-tabs: all cards, then one per synced Trello board.
   const boards = trello.cfg.knownBoards.filter((b) => trello.cfg.boards.includes(b.id));
   const [picked, setPicked] = useState<string>(() => localStorage.getItem(BOARD_KEY) ?? 'all');
   const pick = (id: string) => { setPicked(id); try { localStorage.setItem(BOARD_KEY, id); } catch { /* ignore */ } };
@@ -28,10 +29,9 @@ export function WorkView({ onOpen, onNew, onOpenSettings }: { onOpen: (o: Occurr
     const { occurrences } = occurrencesInRange(data.items, data.overrides, addDays(td, -30), addDays(td, 60));
     return occurrences.filter(isWork);
   }, [data.items, data.overrides, td]);
-  const hasLocal = everything.some((o) => !o.item.trelloId);
-  const board = picked === 'all' || picked === 'local' || boards.some((b) => b.id === picked) ? picked : 'all';
-  const all = everything.filter((o) => board === 'all' || (board === 'local' ? !o.item.trelloId : o.item.trelloBoard === board));
-  const undated = trello.undated.filter((c) => board === 'all' || (board !== 'local' && c.idBoard === board));
+  const board = picked === 'all' || boards.some((b) => b.id === picked) ? picked : 'all';
+  const all = everything.filter((o) => board === 'all' || o.item.trelloBoard === board);
+  const undated = trello.undated.filter((c) => board === 'all' || c.idBoard === board);
 
   const overdue = all.filter((o) => o.date < td && o.status === 'pending');
   const sections = [
@@ -41,7 +41,6 @@ export function WorkView({ onOpen, onNew, onOpenSettings }: { onOpen: (o: Occurr
     { title: 'Пізніше', list: all.filter((o) => o.date > weekEnd && o.date > tomorrow) },
   ];
   const week = tally(all.filter((o) => o.date >= addDays(weekEnd, -6) && o.date <= td));
-  const fromTrello = all.filter((o) => o.item.trelloId && o.status === 'pending' && o.date >= td).length;
   const openCount = all.filter((o) => o.status === 'pending' && o.date >= td).length;
   const syncText = { off: '', idle: 'Синхронізовано', syncing: 'Синхронізація…', 'needs-auth': 'Ключ/токен недійсні', offline: 'Немає мережі', error: 'Помилка' }[trello.status];
 
@@ -61,7 +60,6 @@ export function WorkView({ onOpen, onNew, onOpenSettings }: { onOpen: (o: Occurr
     <div className="mx-auto max-w-3xl">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h1 className="text-lg font-semibold">Work</h1>
-        <Btn variant="primary" onClick={onNew}>+ Задача</Btn>
       </div>
 
       {trello.cfg.enabled ? (
@@ -82,9 +80,9 @@ export function WorkView({ onOpen, onNew, onOpenSettings }: { onOpen: (o: Occurr
         </button>
       )}
 
-      {(boards.length > 0 || hasLocal) && (
+      {boards.length > 0 && (
         <div role="tablist" aria-label="Дошки" className="-mx-1 mb-4 flex gap-1.5 overflow-x-auto px-1 pb-1">
-          {[{ id: 'all', name: 'Усі' }, ...boards, ...(hasLocal && boards.length > 0 ? [{ id: 'local', name: 'Без Trello' }] : [])].map((b) => (
+          {[{ id: 'all', name: 'Усі' }, ...boards].map((b) => (
             <button key={b.id} role="tab" aria-selected={board === b.id} onClick={() => pick(b.id)} className={cx('min-h-9 shrink-0 rounded-full border px-3.5 text-sm', board === b.id ? 'border-indigo-600 bg-indigo-600 font-medium text-white' : 'border-slate-200 bg-white text-slate-600')}>
               {b.name}
             </button>
@@ -104,7 +102,6 @@ export function WorkView({ onOpen, onNew, onOpenSettings }: { onOpen: (o: Occurr
           </div>
         ))}
       </div>
-      {fromTrello > 0 && <p className="mb-3 text-xs text-slate-400">З них із Trello: {fromTrello}</p>}
 
       {overdue.length > 0 && (
         <section className="mb-5">
@@ -141,7 +138,7 @@ export function WorkView({ onOpen, onNew, onOpenSettings }: { onOpen: (o: Occurr
         </section>
       )}
 
-      {all.length === 0 && undated.length === 0 && <Empty title="Робочих задач поки немає" hint="Додайте задачу в категорії «Робота» або підключіть Trello в розділі «Ще»." action={<Btn variant="primary" onClick={onNew}>+ Задача</Btn>} />}
+      {all.length === 0 && undated.length === 0 && <Empty title="Карток Trello з терміном поки немає" hint="Підключіть Trello й оберіть дошки в «Ще → Trello»: картки з терміном зʼявляться тут." />}
     </div>
   );
 }
