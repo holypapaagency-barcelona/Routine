@@ -46,7 +46,6 @@ export const range = (from: DateStr, to: DateStr): DateStr[] => {
 
 export const WEEKDAYS_SHORT = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
 const MONTHS = ['січня', 'лютого', 'березня', 'квітня', 'травня', 'червня', 'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'];
-const MONTHS_NOM = ['Січень', 'Лютий', 'Березень', 'Квітень', 'Травень', 'Червень', 'Липень', 'Серпень', 'Вересень', 'Жовтень', 'Листопад', 'Грудень'];
 const WEEKDAYS_LONG = ['понеділок', 'вівторок', 'середа', 'четвер', 'пʼятниця', 'субота', 'неділя'];
 
 export const fmtDay = (s: DateStr) => {
@@ -54,10 +53,6 @@ export const fmtDay = (s: DateStr) => {
   return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
 };
 export const fmtWeekday = (s: DateStr) => WEEKDAYS_LONG[weekday(s)] as string;
-export const fmtMonth = (s: DateStr) => {
-  const d = parseDate(s);
-  return `${MONTHS_NOM[d.getMonth()]} ${d.getFullYear()}`;
-};
 export const fmtRange = (a: DateStr, b: DateStr) => `${fmtDay(a)} – ${fmtDay(b)}`;
 
 export const nowTime = (d = new Date()): TimeStr => `${pad(d.getHours())}:${pad(d.getMinutes())}`;

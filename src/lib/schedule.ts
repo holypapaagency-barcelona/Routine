@@ -1,5 +1,5 @@
 import type { DateStr, Item, Occurrence, Override, Status } from '../types';
-import { addDays, diffDays, range, weekday } from './date';
+import { diffDays, range, weekday } from './date';
 
 export const okey = (itemId: string, origin: DateStr) => `${itemId}|${origin}`;
 
@@ -94,8 +94,6 @@ export function findOcc(items: Item[], overrides: Record<string, Override>, key:
   const item = items.find((i) => i.id === id);
   return item && origin ? buildOcc(item, origin, overrides[key]) : undefined;
 }
-
-export const nextDay = (d: DateStr) => addDays(d, 1);
 
 export const STATUS_LABEL: Record<Status, string> = {
   pending: 'Очікує',

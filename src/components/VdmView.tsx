@@ -71,7 +71,7 @@ export function VdmView() {
     if (unseen.length === 0) return;
     setFresh((f) => new Set([...f, ...unseen]));
     v.markViewed();
-  }, [v.messages, v.orders]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [v.messages, v.orders]);
 
   const state = { unset: 'Не налаштовано', loading: 'Підключення…', idle: 'Підключено', denied: 'Доступ відхилено', offline: 'Недоступно', error: 'Помилка' }[v.status];
   const setup = (

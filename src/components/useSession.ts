@@ -57,7 +57,7 @@ export function useSession(onPrompt: (o: Occurrence) => void) {
     const iv = setInterval(tick, 1000);
     document.addEventListener('visibilitychange', tick);
     return () => { clearInterval(iv); document.removeEventListener('visibilitychange', tick); };
-  }, [timer?.key, timer?.startedAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [timer?.key, timer?.startedAt]);
 
   // Keep the screen awake while timing so the signal can sound on a phone.
   useEffect(() => {
@@ -67,7 +67,7 @@ export function useSession(onPrompt: (o: Occurrence) => void) {
     acquire();
     document.addEventListener('visibilitychange', acquire);
     return () => { document.removeEventListener('visibilitychange', acquire); void lock?.release().catch(() => undefined); };
-  }, [timer?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [timer?.key]);
 
   // Taps on notification buttons (running app: message; closed app: ?act=&key= in the URL).
   useEffect(() => {
