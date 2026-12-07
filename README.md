@@ -1,6 +1,6 @@
 # Routine VdM — PWA-планувальник рутин
 
-**Стабільна версія 1.0 (2026-12-07), git-тег `v1.0-stable`.** React 19 + Vite + TypeScript + Tailwind v4 + Recharts. Дані в `localStorage` (експорт/імпорт JSON), офлайн через service worker, синхронізація між пристроями через Google Drive, push-сповіщення через Cloudflare Worker. Хостинг — GitHub Pages: https://holypapaagency-barcelona.github.io/Routine/ (деплой із `main` через GitHub Actions). Історія змін — [CHANGELOG.md](CHANGELOG.md), правила роботи — [CLAUDE.md](CLAUDE.md), сервер push — [push-worker/README.md](push-worker/README.md).
+**Стабільна версія 1.1 (2026-12-07), git-тег `v1.1-stable`** (відновлення: [RESTORE.md](RESTORE.md)). React 19 + Vite + TypeScript + Tailwind v4 + Recharts. Дані в `localStorage` (експорт/імпорт JSON), офлайн через service worker, синхронізація між пристроями через Google Drive, push-сповіщення через Cloudflare Worker. Хостинг — GitHub Pages: https://holypapaagency-barcelona.github.io/Routine/ (деплой із `main` через GitHub Actions). Історія змін — [CHANGELOG.md](CHANGELOG.md), правила роботи — [CLAUDE.md](CLAUDE.md), сервер push — [push-worker/README.md](push-worker/README.md).
 
 ## Запуск
 ```bash

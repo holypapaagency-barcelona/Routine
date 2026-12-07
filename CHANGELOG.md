@@ -1,6 +1,6 @@
 # Історія змін
 
-## 1.1 (2026-12-07)
+## 1.1 — стабільна (2026-12-07), тег `v1.1-stable`; відновлення — [RESTORE.md](RESTORE.md)
 - Вкладка й вікно «Laboratory» → **Laboratory VdM**; усі тексти «Routine» → «Routine VdM».
 - `Laboratory/launch_app.sh` + `~/Applications/Laboratory VdM.app`: KupazhLab як окреме вікно Chrome.
 - Журнал помилок відправки push у Worker.
