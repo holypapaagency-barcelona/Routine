@@ -6,8 +6,8 @@ export function LabView() {
   const lab = useLab();
   const [notifierUrl, setNotifierUrl] = useState(lab.cfg.notifierUrl);
   const [appUrl, setAppUrl] = useState(lab.cfg.appUrl);
-  const [group, setGroup] = useState<LabGroup>('stock');
-  const GROUPS: { id: LabGroup; label: string }[] = [{ id: 'stock', label: '📦 Склад' }, { id: 'batches', label: '⚗️ Заміси' }];
+  const [group, setGroup] = useState<LabGroup>('batches');
+  const GROUPS: { id: LabGroup; label: string }[] = [{ id: 'batches', label: '⚗️ Заміси' }, { id: 'stock', label: '📦 Склад' }];
   const inGroup = (g: LabGroup) => lab.items.filter((i) => groupOf(i) === g);
   const shown = inGroup(group);
   const crit = shown.filter((i) => i.level === 'critical');
