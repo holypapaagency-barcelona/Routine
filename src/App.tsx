@@ -14,6 +14,7 @@ import { ItemForm } from './components/ItemForm';
 import { OccSheet } from './components/OccSheet';
 import { useReminders } from './components/useReminders';
 import { useSession } from './components/useSession';
+import { usePushSync } from './components/usePushSync';
 import { ReminderDialog, TimerBar } from './components/SessionUi';
 import { cx } from './components/ui';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -37,6 +38,7 @@ export function App() {
   const [form, setForm] = useState<{ id?: string; category?: string } | null>(null);
   const { toasts, dismiss, prompts, closePrompt, openPrompt } = useReminders();
   const session = useSession(openPrompt);
+  usePushSync();
   const sync = useSync();
   const lab = useLab();
   const vdm = useVdm();

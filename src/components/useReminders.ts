@@ -3,7 +3,7 @@ import type { Occurrence } from '../types';
 import { addDays, fmtDay, nowTime, timeToMin, today } from '../lib/date';
 import { NOTICE_EVENT, type Notice } from '../lib/notice';
 import { systemNotify } from '../lib/notify';
-import { dueReminders, overdueId, overdueTasks, reminderId } from '../lib/reminders';
+import { dueReminders, overdueId, overdueTasks, reminderId, reminderText } from '../lib/reminders';
 import { occurrencesInRange, occurrencesOn } from '../lib/schedule';
 import { useStore } from '../store';
 
@@ -55,8 +55,7 @@ export function useReminders() {
         void systemNotify(title, body, id);
       };
       for (const o of due) {
-        const title = `${o.item.trelloId ? '📋 ' : ''}${o.item.title}`;
-        const body = `${o.time}${o.durationMin ? ` · ${o.durationMin} хв` : ''}`;
+        const { title, body } = reminderText(o);
         fired.current.add(reminderId(o));
         setPrompts((p) => (p.some((x) => x.key === o.key) ? p : [...p, o]));
         void systemNotify(title, body, reminderId(o), { key: o.key, actions: [{ action: 'start', title: 'Почати' }, { action: 'finish', title: 'Завершити' }] });

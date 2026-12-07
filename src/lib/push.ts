@@ -1,0 +1,83 @@
+import type { Item, Override } from '../types';
+import { addDays, parseDate, timeToMin } from './date';
+import { getToken } from './drive';
+import { savedClientId } from './gate';
+import { permission, requestPermission } from './notify';
+import { REMIND_LEAD_MIN, reminderId, reminderText } from './reminders';
+import { occurrencesInRange } from './schedule';
+
+/** Worker address; when set, every alert comes from Routine VdM push and Google Calendar stays silent. */
+export const PUSH_URL = ((import.meta.env.VITE_PUSH_URL as string | undefined) ?? '').trim().replace(/\/$/, '');
+export const pushConfigured = PUSH_URL !== '';
+export const PUSH_HORIZON_DAYS = 14;
+const ON_KEY = 'routine.push.on';
+
+export interface PushEntry { id: string; at: number; title: string; body: string; key: string; tag: string }
+
+export const pushSupported = () => typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && typeof Notification !== 'undefined';
+export const pushEnabled = () => pushConfigured && localStorage.getItem(ON_KEY) === '1';
+
+/** Pure: reminders for the next days, one per pending timed occurrence (`remindBefore: null` = none). */
+export function buildPushSchedule(items: Item[], overrides: Record<string, Override>, from: string, days: number, nowMs: number): PushEntry[] {
+  const { occurrences } = occurrencesInRange(items, overrides, from, addDays(from, days));
+  const out: PushEntry[] = [];
+  for (const o of occurrences) {
+    if (o.ghost || o.status !== 'pending' || !o.time || o.item.remindBefore === null || o.item.category === 'birthday') continue;
+    const start = parseDate(o.date);
+    const min = timeToMin(o.time);
+    start.setHours(Math.floor(min / 60), min % 60, 0, 0);
+    const at = start.getTime() - REMIND_LEAD_MIN * 60_000;
+    if (at < nowMs - 10 * 60_000) continue;
+    const id = reminderId(o);
+    out.push({ id, at, ...reminderText(o), key: o.key, tag: id });
+  }
+  return out;
+}
+
+async function call(method: string, path: string, body?: unknown): Promise<Response> {
+  const cid = savedClientId();
+  if (!cid) throw new Error('Немає Google Client ID — увійдіть у Google');
+  const token = await getToken(cid, false);
+  const res = await fetch(`${PUSH_URL}${path}`, { method, headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  if (!res.ok) throw new Error(res.status === 401 ? 'Сервер push не впустив: перевірте вхід у Google' : `Сервер push: ${res.status}`);
+  return res;
+}
+
+const b64ToBytes = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(s.length / 4) * 4, '=')), (c) => c.charCodeAt(0));
+
+/** Subscribes this device (call from a tap) and registers it on the Worker. */
+export async function enablePush(): Promise<void> {
+  if (!pushConfigured) throw new Error('Push не налаштовано (VITE_PUSH_URL)');
+  if (!pushSupported()) throw new Error('Цей браузер не підтримує push. На iPhone: спершу «На екран Додому», iOS 16.4+');
+  if ((await requestPermission()) !== 'granted') throw new Error('Сповіщення заборонені в налаштуваннях пристрою');
+  await registerSubscription();
+  localStorage.setItem(ON_KEY, '1');
+}
+
+/** Creates the subscription if missing and (re)registers it; safe to repeat. */
+export async function registerSubscription(): Promise<void> {
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) {
+    const { publicKey } = (await (await fetch(`${PUSH_URL}/config`)).json()) as { publicKey: string };
+    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(publicKey) });
+  }
+  await call('POST', '/subscribe', { subscription: sub.toJSON() });
+}
+
+export async function disablePush(): Promise<void> {
+  localStorage.removeItem(ON_KEY);
+  const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+  if (!sub) return;
+  await call('POST', '/unsubscribe', { endpoint: sub.endpoint }).catch(() => undefined);
+  await sub.unsubscribe();
+}
+
+export const publishSchedule = (entries: PushEntry[]) => call('PUT', '/schedule', { items: entries }).then(() => undefined);
+export const sendTestPush = () => call('POST', '/test', {}).then(() => undefined);
+
+/** Running task timer → the Worker rings every 5 min after `endAt` even if the app is closed. */
+export const publishTimer = (key: string, title: string, endAt: number) => (pushEnabled() ? call('PUT', '/timer', { key, title, endAt }).then(() => undefined, () => undefined) : Promise.resolve());
+export const clearTimer = () => (pushEnabled() ? call('DELETE', '/timer').then(() => undefined, () => undefined) : Promise.resolve());
+
+export const pushPermission = () => permission();

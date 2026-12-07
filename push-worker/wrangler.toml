@@ -1,0 +1,17 @@
+name = "routine-vdm-push"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+
+# Щохвилини перевіряє розклад і надсилає push, коли настав час.
+[triggers]
+crons = ["* * * * *"]
+
+# npx wrangler kv namespace create STATE  → вставте id нижче
+[[kv_namespaces]]
+binding = "STATE"
+id = "REPLACE_WITH_KV_ID"
+
+[vars]
+VAPID_SUBJECT = "mailto:push@routine.invalid"
+ALLOWED_ORIGINS = "https://holypapaagency-barcelona.github.io,http://localhost:5173"
+# Секрети (wrangler secret put): VAPID_PUBLIC, VAPID_PRIVATE, ALLOWED_EMAIL_SHA256

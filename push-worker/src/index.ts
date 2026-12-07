@@ -1,0 +1,111 @@
+import { buildPushPayload, type PushSubscription } from '@block65/webcrypto-web-push';
+import { dueEntries, pruneSent, sha256Hex, timerAlarm, toMessage, validEntries, type Entry, type Message, type TimerState } from './core';
+
+interface Env {
+  STATE: KVNamespace;
+  VAPID_PUBLIC: string;
+  VAPID_PRIVATE: string;
+  VAPID_SUBJECT: string;
+  ALLOWED_EMAIL_SHA256: string;
+  ALLOWED_ORIGINS: string;
+}
+
+const get = async <T>(env: Env, key: string, fallback: T): Promise<T> => ((await env.STATE.get(key, 'json')) as T | null) ?? fallback;
+const put = (env: Env, key: string, v: unknown) => env.STATE.put(key, JSON.stringify(v));
+
+const cors = (env: Env, req: Request) => {
+  const o = req.headers.get('Origin') ?? '';
+  const ok = env.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).includes(o);
+  return { 'Access-Control-Allow-Origin': ok ? o : 'null', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS', Vary: 'Origin' };
+};
+const json = (env: Env, req: Request, body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...cors(env, req) } });
+
+/** Доступ лише власнику: Google access token → пошта → SHA-256 збігається з ALLOWED_EMAIL_SHA256. */
+const okTokens = new Map<string, number>();
+async function authorized(env: Env, req: Request): Promise<boolean> {
+  const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer /, '');
+  if (!token || !env.ALLOWED_EMAIL_SHA256) return false;
+  if ((okTokens.get(token) ?? 0) > Date.now()) return true;
+  const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) return false;
+  const u = (await res.json()) as { email?: string; email_verified?: boolean };
+  if (!u.email || u.email_verified === false) return false;
+  const ok = (await sha256Hex(u.email.toLowerCase())) === env.ALLOWED_EMAIL_SHA256.toLowerCase();
+  if (ok) okTokens.set(token, Date.now() + 5 * 60_000);
+  return ok;
+}
+
+/** Надсилає повідомлення всім підпискам; мертві (404/410) видаляє. */
+async function broadcast(env: Env, messages: Message[]): Promise<void> {
+  if (!messages.length) return;
+  const subs = await get<PushSubscription[]>(env, 'subs', []);
+  const vapid = { subject: env.VAPID_SUBJECT, publicKey: env.VAPID_PUBLIC, privateKey: env.VAPID_PRIVATE };
+  const dead = new Set<string>();
+  await Promise.all(subs.flatMap((s) => messages.map(async (m) => {
+    try {
+      const payload = await buildPushPayload({ data: JSON.stringify(m), options: { ttl: 600, urgency: 'high' } }, s, vapid);
+      const r = await fetch(s.endpoint, payload);
+      if (r.status === 404 || r.status === 410) dead.add(s.endpoint);
+    } catch { /* тимчасова помилка — наступна хвилина */ }
+  })));
+  if (dead.size) await put(env, 'subs', subs.filter((s) => !dead.has(s.endpoint)));
+}
+
+async function tick(env: Env): Promise<void> {
+  const now = Date.now();
+  const [schedule, sent, timer] = await Promise.all([get<Entry[]>(env, 'schedule', []), get<Record<string, number>>(env, 'sent', {}), get<TimerState | null>(env, 'timer', null)]);
+  const due = dueEntries(schedule, sent, now);
+  const alarm = timerAlarm(timer, now);
+  if (!due.length && !alarm) return;
+  await broadcast(env, [...due.map(toMessage), ...(alarm ? [alarm.message] : [])]);
+  if (due.length) await put(env, 'sent', { ...pruneSent(sent, now), ...Object.fromEntries(due.map((e) => [e.id, now])) });
+  if (alarm) await put(env, 'timer', alarm.next);
+}
+
+export default {
+  scheduled: (_e: ScheduledController, env: Env, ctx: ExecutionContext) => { ctx.waitUntil(tick(env)); },
+
+  async fetch(req: Request, env: Env): Promise<Response> {
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(env, req) });
+    const { pathname } = new URL(req.url);
+    if (pathname === '/health') return json(env, req, { ok: true });
+    if (pathname === '/config') return json(env, req, { publicKey: env.VAPID_PUBLIC });
+    if (!(await authorized(env, req))) return json(env, req, { error: 'unauthorized' }, 401);
+
+    const body = req.method === 'GET' || req.method === 'DELETE' ? null : await req.json().catch(() => null) as Record<string, unknown> | null;
+
+    if (pathname === '/subscribe' && req.method === 'POST') {
+      const s = body?.subscription as PushSubscription | undefined;
+      if (!s?.endpoint?.startsWith('https://') || !s.keys?.p256dh || !s.keys.auth) return json(env, req, { error: 'bad subscription' }, 400);
+      const subs = (await get<PushSubscription[]>(env, 'subs', [])).filter((x) => x.endpoint !== s.endpoint);
+      await put(env, 'subs', [...subs, s]);
+      return json(env, req, { ok: true, devices: subs.length + 1 });
+    }
+    if (pathname === '/unsubscribe' && req.method === 'POST') {
+      const subs = (await get<PushSubscription[]>(env, 'subs', [])).filter((x) => x.endpoint !== body?.endpoint);
+      await put(env, 'subs', subs);
+      return json(env, req, { ok: true, devices: subs.length });
+    }
+    if (pathname === '/schedule' && req.method === 'PUT') {
+      const items = validEntries(body?.items);
+      if (!items) return json(env, req, { error: 'bad schedule' }, 400);
+      await put(env, 'schedule', items);
+      return json(env, req, { ok: true, count: items.length });
+    }
+    if (pathname === '/timer' && req.method === 'PUT') {
+      const endAt = Number(body?.endAt);
+      if (typeof body?.key !== 'string' || typeof body.title !== 'string' || !Number.isFinite(endAt)) return json(env, req, { error: 'bad timer' }, 400);
+      await put(env, 'timer', { key: body.key, title: body.title, endAt, n: 0 } satisfies TimerState);
+      return json(env, req, { ok: true });
+    }
+    if (pathname === '/timer' && req.method === 'DELETE') {
+      await env.STATE.delete('timer');
+      return json(env, req, { ok: true });
+    }
+    if (pathname === '/test' && req.method === 'POST') {
+      await broadcast(env, [{ title: 'Routine VdM', body: 'Тестове сповіщення: push працює ✓', key: '', tag: 'push-test' }]);
+      return json(env, req, { ok: true });
+    }
+    return json(env, req, { error: 'not found' }, 404);
+  },
+};

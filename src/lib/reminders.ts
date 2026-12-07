@@ -1,12 +1,15 @@
 import type { Occurrence } from '../types';
 import { timeToMin } from './date';
 
+/** Every reminder (in-app, push, calendar) comes this many minutes before the start. */
+export const REMIND_LEAD_MIN = 5;
+
 /** How long after the start time a missed reminder is still worth showing. */
 export const GRACE_MIN = 60;
 
 /**
  * Pure: which pending, timed occurrences of today are due for a reminder now?
- * Due = reminder moment (time - remindBefore) has passed and start + grace has not.
+ * Due = reminder moment (start − REMIND_LEAD_MIN) has passed and start + grace has not. `remindBefore: null` disables the reminder.
  */
 export function dueReminders(todayOccs: Occurrence[], nowMin: number, fired: ReadonlySet<string>): Occurrence[] {
   return todayOccs.filter((o) => {
@@ -14,9 +17,15 @@ export function dueReminders(todayOccs: Occurrence[], nowMin: number, fired: Rea
     const id = `${o.key}@${o.date}@${o.time}`;
     if (fired.has(id)) return false;
     const start = timeToMin(o.time);
-    return nowMin >= start - o.item.remindBefore && nowMin <= start + GRACE_MIN;
+    return nowMin >= start - REMIND_LEAD_MIN && nowMin <= start + GRACE_MIN;
   });
 }
+
+/** Title/body of a reminder notification (same text in-app and in push). */
+export const reminderText = (o: Occurrence) => ({
+  title: `${o.item.trelloId ? '📋 ' : ''}${o.item.title}`,
+  body: `${o.time}${o.durationMin ? ` · ${o.durationMin} хв` : ''}`,
+});
 
 export const reminderId = (o: Occurrence) => `${o.key}@${o.date}@${o.time}`;
 

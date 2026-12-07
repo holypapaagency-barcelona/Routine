@@ -3,6 +3,8 @@ import { CATEGORIES } from '../types';
 import { addDays, minToTime, nowTime, parseDate, timeToMin, toDateStr } from './date';
 import { DriveError, gapi } from './drive';
 import { sha256Hex } from './gate';
+import { pushConfigured } from './push';
+import { REMIND_LEAD_MIN } from './reminders';
 import { occurrencesInRange } from './schedule';
 
 const API = 'https://www.googleapis.com/calendar/v3';
@@ -11,8 +13,6 @@ export const BIRTHDAYS_ID = 'addressbook#contacts@group.v.calendar.google.com';
 /** Calendar colorId per category (Google's fixed palette). */
 const COLOR: Record<string, string> = { health: '10', work: '9', study: '5', home: '7', personal: '4' };
 
-/** Native calendar alert (phone + Apple Watch) fires this many minutes before the start, even when the app is closed. */
-export const CAL_REMIND_MIN = 5;
 
 /** Deep link: opens Routine straight on the «Почати / Завершити» dialog of this occurrence. */
 const openLink = (key: string) => (typeof location === 'undefined' ? '' : `${location.origin}${import.meta.env.BASE_URL}?act=open&key=${encodeURIComponent(key)}`);
@@ -61,7 +61,8 @@ async function buildDesired(items: Item[], overrides: Record<string, Override>, 
       start: timed ? dt(o.date, timeToMin(o.time!), tz) : { date: o.date },
       end: timed ? dt(o.date, timeToMin(o.time!) + Math.max(o.durationMin, 15), tz) : { date: addDays(o.date, 1) },
       colorId: COLOR[o.item.category],
-      reminders: { useDefault: false as const, overrides: timed && o.item.remindBefore !== null ? [{ method: 'popup' as const, minutes: CAL_REMIND_MIN }] : [] },
+      // With push configured every alert comes from Routine VdM itself, so the calendar stays silent.
+      reminders: { useDefault: false as const, overrides: !pushConfigured && timed && o.item.remindBefore !== null ? [{ method: 'popup' as const, minutes: REMIND_LEAD_MIN }] : [] },
     };
     const sig = (await sha256Hex(JSON.stringify(base))).slice(0, 16);
     // Birthdays are never removed from the calendar by this app (keep marker).

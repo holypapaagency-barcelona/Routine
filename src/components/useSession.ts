@@ -3,6 +3,7 @@ import type { Occurrence } from '../types';
 import { findOcc } from '../lib/schedule';
 import { ringAlarm, unlockAudio } from '../lib/alarm';
 import { systemNotify } from '../lib/notify';
+import { clearTimer, publishTimer } from '../lib/push';
 import { alarmsDue, elapsedSec, loadTimer, saveTimer, startTimer, type TimerState } from '../lib/timer';
 import { useStore } from '../store';
 
@@ -23,6 +24,7 @@ export function useSession(onPrompt: (o: Occurrence) => void) {
     if (!t) return;
     finish(t.key, elapsedSec(t, Date.now()));
     update(null);
+    void clearTimer();
   }, [finish]);
 
   const start = useCallback((o: Occurrence) => {
@@ -30,7 +32,10 @@ export function useSession(onPrompt: (o: Occurrence) => void) {
     const cur = timerRef.current;
     if (cur && cur.key !== o.key) finish(cur.key, elapsedSec(cur, Date.now())); // a new task closes the previous one
     if (cur?.key === o.key) return;
-    update(startTimer(o.key, o.item.title, o.durationMin, Date.now()));
+    const t = startTimer(o.key, o.item.title, o.durationMin, Date.now());
+    update(t);
+    if (o.durationMin > 0) void publishTimer(t.key, t.title, t.startedAt + o.durationMin * 60_000);
+    else void clearTimer();
   }, [finish]);
 
   /** «Завершити» for a task: the running timer if it is this task, otherwise just mark it done. */

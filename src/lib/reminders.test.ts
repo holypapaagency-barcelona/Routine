@@ -9,9 +9,9 @@ const occ = (over: Partial<Occurrence> = {}, remind: number | null = 10): Occurr
 });
 
 describe('dueReminders', () => {
-  it('fires from remindBefore until grace ends', () => {
-    expect(dueReminders([occ()], 9 * 60 + 49, new Set())).toHaveLength(0);
-    expect(dueReminders([occ()], 9 * 60 + 50, new Set())).toHaveLength(1);
+  it('fires 5 min before start until grace ends', () => {
+    expect(dueReminders([occ()], 9 * 60 + 54, new Set())).toHaveLength(0);
+    expect(dueReminders([occ()], 9 * 60 + 55, new Set())).toHaveLength(1);
     expect(dueReminders([occ()], 11 * 60, new Set())).toHaveLength(1);
     expect(dueReminders([occ()], 11 * 60 + 1, new Set())).toHaveLength(0);
   });

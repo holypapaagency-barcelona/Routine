@@ -8,6 +8,7 @@ import { useCalendar } from '../calendar';
 import { authorizeUrl } from '../lib/trello';
 import { useTrello } from '../trello';
 import { isDemoId } from '../seed';
+import { disablePush, enablePush, pushConfigured, pushEnabled, pushSupported, sendTestPush } from '../lib/push';
 import { Btn } from './ui';
 
 const PERM_TEXT: Record<Perm, string> = {
@@ -47,6 +48,39 @@ function SyncSection() {
   );
 }
 
+function PushSection() {
+  const [on, setOn] = useState(pushEnabled);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string }>();
+  const [busy, setBusy] = useState(false);
+  const run = async (f: () => Promise<void>, done: string) => {
+    setBusy(true); setMsg(undefined);
+    try { await f(); setMsg({ ok: true, text: done }); } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : 'Помилка' }); }
+    setOn(pushEnabled()); setBusy(false);
+  };
+  return (
+    <section className="rounded-2xl bg-white p-4 shadow-sm">
+      <h3 className="mb-1 font-semibold">Сповіщення Routine VdM (push)</h3>
+      <p className="mb-3 text-sm text-slate-500">Усі нагадування (за 5 хв до початку) і сигнали таймера приходять від Routine VdM на кожен ввімкнений пристрій, навіть коли додаток закритий; Apple Watch дублює їх з iPhone. Календар Google при цьому мовчить.</p>
+      {!pushConfigured ? <p className="text-sm text-amber-700">Не налаштовано: збірка без адреси сервера push (VITE_PUSH_URL), див. README.</p>
+        : !pushSupported() ? <p className="text-sm text-amber-700">Тут push недоступний. На iPhone спершу додайте додаток «На екран Додому» (iOS 16.4+) і відкрийте його з іконки.</p>
+        : (
+          <>
+            <p className="mb-2 text-sm"><b>{on ? 'Увімкнено на цьому пристрої' : 'Вимкнено на цьому пристрої'}</b></p>
+            <div className="flex flex-wrap gap-2">
+              {on ? (
+                <>
+                  <Btn variant="soft" disabled={busy} onClick={() => void run(sendTestPush, 'Тест надіслано — він має прийти за кілька секунд')}>Надіслати тест</Btn>
+                  <Btn variant="ghost" disabled={busy} onClick={() => void run(disablePush, 'Вимкнено')}>Вимкнути</Btn>
+                </>
+              ) : <Btn variant="primary" disabled={busy} onClick={() => void run(enablePush, 'Увімкнено')}>Увімкнути push на цьому пристрої</Btn>}
+            </div>
+          </>
+        )}
+      {msg && <p className={`mt-2 text-sm ${msg.ok ? 'text-emerald-700' : 'text-rose-600'}`}>{msg.text}</p>}
+    </section>
+  );
+}
+
 function CalendarSection() {
   const c = useCalendar();
   const { enabled } = c.cfg;
@@ -56,7 +90,7 @@ function CalendarSection() {
   return (
     <section className="rounded-2xl bg-white p-4 shadow-sm">
       <h3 className="mb-1 font-semibold">Google Календар</h3>
-      <p className="mb-3 text-sm text-slate-500">Справи з Routine VdM зʼявляються в основному календарі вашого акаунта (колір за категорією, нагадування — нативні, працюють і при закритому додатку). Повна двостороння синхронізація: зміни справ у Routine потрапляють у календар, а перенесення, редагування та видалення в календарі — у Routine. Нові події календаря зʼявляються як разові справи. Автоматична перевірка кожні 5 хв, поки додаток відкритий (кнопка «↻» — вручну).</p>
+      <p className="mb-3 text-sm text-slate-500">Справи з Routine VdM зʼявляються в основному календарі вашого акаунта (колір за категорією, сповіщення — від Routine VdM, календар їх не дублює). Повна двостороння синхронізація: зміни справ у Routine потрапляють у календар, а перенесення, редагування та видалення в календарі — у Routine. Нові події календаря зʼявляються як разові справи. Автоматична перевірка кожні 5 хв, поки додаток відкритий (кнопка «↻» — вручну).</p>
       {c.cfg.enabled ? (
         <>
           <p className="mb-1 text-sm"><b>{text[c.status]}</b>{c.cfg.lastSync && c.status === 'idle' ? ` · ${new Date(c.cfg.lastSync).toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit' })}` : ''}{c.last && c.status === 'idle' ? ` · у календар +${c.last.created} ~${c.last.updated} −${c.last.deleted}; з календаря: перенесено ${c.last.moved}, пропущено ${c.last.skipped}, нових ${c.last.imported}; змін у події календаря ${c.last.pushedBack}` : ''}</p>
@@ -184,6 +218,7 @@ export function SettingsView() {
     <div className="mx-auto flex max-w-2xl flex-col gap-4">
       {persistError && <div className="rounded-2xl bg-rose-50 p-3 text-sm text-rose-700">Не вдалося зберегти дані у браузері (сховище заповнене або вимкнене). Зробіть експорт у JSON.</div>}
       <SyncSection />
+      <PushSection />
       <CalendarSection />
       <TrelloSection />
       <section className="rounded-2xl bg-white p-4 shadow-sm">
@@ -194,7 +229,7 @@ export function SettingsView() {
         </label>
         <p className="mb-3 text-sm text-slate-500">{PERM_TEXT[perm]}</p>
         {perm === 'default' && <Btn variant="soft" onClick={async () => setPerm(await requestPermission())}>Дозволити системні сповіщення</Btn>}
-        <p className="mt-2 text-xs text-slate-400">Нагадування спрацьовують, поки додаток відкритий або працює у фоні. Закритий браузер сповіщень не покаже (обмеження веб-платформи без push-сервера).</p>
+        <p className="mt-2 text-xs text-slate-400">Усередині додатка нагадування показуються самі; коли він закритий, їх надсилає push (блок вище).</p>
       </section>
 
       <section className="rounded-2xl bg-white p-4 shadow-sm">

@@ -19,3 +19,21 @@ self.addEventListener('notificationclick', (event) => {
     }),
   );
 });
+
+// Web push від Worker: показує сповіщення «Routine VdM», навіть коли додаток закритий.
+// Той самий tag, що й у локального нагадування, тож дубля на пристрої не буде.
+self.addEventListener('push', (event) => {
+  let m = {};
+  try { m = event.data ? event.data.json() : {}; } catch (e) { /* not JSON */ }
+  const icon = new URL('pwa-192.png', self.registration.scope).href;
+  event.waitUntil(
+    self.registration.showNotification(m.title || 'Routine VdM', {
+      body: m.body || '',
+      tag: m.tag,
+      icon,
+      badge: icon,
+      data: { key: m.key },
+      ...(m.ring ? { renotify: true, requireInteraction: true, vibrate: [400, 150, 400, 150, 400] } : {}),
+    }),
+  );
+});
