@@ -1,0 +1,34 @@
+# routine-vdm-push — Web Push для Routine VdM
+
+Cloudflare Worker: приймає від застосунку розклад нагадувань і таймер, щохвилини (cron `* * * * *`) надсилає Web Push на підписані пристрої (iPhone/Apple Watch, Mac, Android). Адреса: `https://routine-vdm-push.routine-vdm-push.workers.dev`.
+
+## API (усе, крім `/health` і `/config`, потребує `Authorization: Bearer <Google access token власника>`)
+| Метод | Шлях | Що робить |
+|---|---|---|
+| GET | `/health` | `{ok:true}` |
+| GET | `/config` | публічний VAPID-ключ |
+| POST | `/subscribe` | `{subscription}` — додати пристрій |
+| POST | `/unsubscribe` | `{endpoint}` |
+| PUT | `/schedule` | `{items:[{id,at,title,body,key,tag}]}` — замінити розклад |
+| PUT / DELETE | `/timer` | `{key,title,endAt}` / скасувати таймер (сигнал кожні 5 хв після `endAt`) |
+| POST | `/test` | тестовий push на всі пристрої |
+
+Стан у KV `STATE`: `subs`, `schedule`, `sent`, `timer`. Файли: `src/core.ts` (чиста логіка, тести в `../src/lib/push.test.ts`), `src/index.ts` (HTTP + cron).
+
+## Розгортання / оновлення
+```bash
+npm install
+npx wrangler login
+npx wrangler kv namespace create STATE     # id → wrangler.toml (уже вписано)
+npm run vapid                              # нова пара ключів (лише якщо міняєте)
+npx wrangler secret put VAPID_PUBLIC
+npx wrangler secret put VAPID_PRIVATE
+npx wrangler secret put ALLOWED_EMAIL_SHA256   # npm run lock -- you@gmail.com у корені
+npx wrangler deploy
+```
+Зміна VAPID-ключів знецінює всі підписки: на кожному пристрої треба вимкнути й знову увімкнути push. Секрети (`VAPID_PRIVATE`) не комітяться.
+
+## Діагностика
+- `npx wrangler tail` — журнал у реальному часі.
+- «Сервер push не впустив» у застосунку → пошта Google не збігається з хешем у `ALLOWED_EMAIL_SHA256`.
+- Тест не приходить на iPhone → застосунок має бути відкритий з іконки на головному екрані, сповіщення дозволені, iOS ≥ 16.4.
