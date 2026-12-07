@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AUTO_SYNC_MS } from './lib/autosync';
 import { DriveError } from './lib/drive';
 import { today } from './lib/date';
 import { pushNotice } from './lib/notice';
@@ -142,7 +143,7 @@ export function TrelloProvider({ children }: { children: ReactNode }) {
     if (!cfg.enabled) return;
     const kick = () => { if (document.visibilityState === 'visible') void run(); };
     kick();
-    const iv = setInterval(kick, 120_000);
+    const iv = setInterval(kick, AUTO_SYNC_MS);
     document.addEventListener('visibilitychange', kick);
     window.addEventListener('online', kick);
     return () => { clearInterval(iv); document.removeEventListener('visibilitychange', kick); window.removeEventListener('online', kick); };

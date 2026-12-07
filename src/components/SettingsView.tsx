@@ -56,7 +56,7 @@ function CalendarSection() {
   return (
     <section className="rounded-2xl bg-white p-4 shadow-sm">
       <h3 className="mb-1 font-semibold">Google Календар</h3>
-      <p className="mb-3 text-sm text-slate-500">Справи з Routine зʼявляються в основному календарі вашого акаунта (колір за категорією, нагадування — нативні, працюють і при закритому додатку). Повна двостороння синхронізація: зміни справ у Routine потрапляють у календар, а перенесення, редагування та видалення в календарі — у Routine. Нові події календаря зʼявляються як разові справи. Перевірка раз на 2 хв, поки додаток відкритий.</p>
+      <p className="mb-3 text-sm text-slate-500">Справи з Routine зʼявляються в основному календарі вашого акаунта (колір за категорією, нагадування — нативні, працюють і при закритому додатку). Повна двостороння синхронізація: зміни справ у Routine потрапляють у календар, а перенесення, редагування та видалення в календарі — у Routine. Нові події календаря зʼявляються як разові справи. Автоматична перевірка кожні 5 хв, поки додаток відкритий (кнопка «↻» — вручну).</p>
       {c.cfg.enabled ? (
         <>
           <p className="mb-1 text-sm"><b>{text[c.status]}</b>{c.cfg.lastSync && c.status === 'idle' ? ` · ${new Date(c.cfg.lastSync).toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit' })}` : ''}{c.last && c.status === 'idle' ? ` · у календар +${c.last.created} ~${c.last.updated} −${c.last.deleted}; з календаря: перенесено ${c.last.moved}, пропущено ${c.last.skipped}, нових ${c.last.imported}; змін у події календаря ${c.last.pushedBack}` : ''}</p>

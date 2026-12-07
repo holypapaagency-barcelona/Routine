@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AUTO_SYNC_MS } from './lib/autosync';
 import { BIRTHDAYS_ID, isWritable, listCalendars, purgeCalendar, syncCalendar, type CalInfo, type CalResult } from './lib/calendar';
 import { addDays, today } from './lib/date';
 import { DriveError, getToken } from './lib/drive';
@@ -94,7 +95,7 @@ export function CalendarProvider({ children }: { children: ReactNode }) {
     const kick = () => { if (document.visibilityState === 'visible') void run(); };
     document.addEventListener('visibilitychange', kick);
     window.addEventListener('online', kick);
-    const iv = setInterval(kick, 120_000);
+    const iv = setInterval(kick, AUTO_SYNC_MS);
     return () => { clearInterval(iv); document.removeEventListener('visibilitychange', kick); window.removeEventListener('online', kick); };
   }, [cfg.enabled, run]);
 

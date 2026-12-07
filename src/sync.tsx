@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AUTO_SYNC_MS } from './lib/autosync';
 import { DriveError, download, findFile, forgetToken, getToken, revoke, upload } from './lib/drive';
 import { merge, sameDoc, toDoc } from './lib/merge';
 import { useStore } from './store';
@@ -87,12 +88,12 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     }
   }, [applyRemote, updateCfg]);
 
-  // Pull on start, when returning to the tab, after reconnecting, and every minute while visible.
+  // Pull on start, when returning to the tab, after reconnecting, and every 5 minutes while visible.
   useEffect(() => {
     if (!cfg.enabled) return;
     const kick = () => { if (document.visibilityState === 'visible') void sync(); };
     kick();
-    const iv = setInterval(kick, 60_000);
+    const iv = setInterval(kick, AUTO_SYNC_MS);
     document.addEventListener('visibilitychange', kick);
     window.addEventListener('online', kick);
     return () => { clearInterval(iv); document.removeEventListener('visibilitychange', kick); window.removeEventListener('online', kick); };
