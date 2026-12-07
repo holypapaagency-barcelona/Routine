@@ -153,7 +153,7 @@ function TrelloSection() {
             ))}
           </div>
           <label className="mb-3 block text-sm">
-            <span className="mb-1 block text-xs font-medium text-slate-500">Список для нових справ із Routine (необовʼязково)</span>
+            <span className="mb-1 block text-xs font-medium text-slate-500">Список для нових справ із Routine VdM (необовʼязково)</span>
             <select value={t.cfg.targetList ?? ''} onChange={(e) => t.setTargetList(e.target.value)} className="h-11 w-full rounded-xl border border-slate-200 bg-white px-2">
               <option value="">Не створювати картки в Trello</option>
               {t.cfg.knownBoards.filter((b) => t.cfg.boards.includes(b.id)).map((b) => (

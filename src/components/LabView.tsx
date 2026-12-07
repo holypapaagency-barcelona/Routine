@@ -31,7 +31,7 @@ export function LabView() {
   return (
     <div className="mx-auto max-w-4xl">
       <div className="mb-3 flex items-center justify-between gap-2">
-        <h1 className="text-lg font-semibold">🧪 Laboratory</h1>
+        <h1 className="text-lg font-semibold">🧪 Laboratory VdM</h1>
         <a href={lab.cfg.appUrl} target="_blank" rel="noreferrer" className="text-sm text-indigo-600">Відкрити KupazhLab ↗</a>
       </div>
 

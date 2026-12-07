@@ -45,8 +45,9 @@ async function broadcast(env: Env, messages: Message[]): Promise<void> {
     try {
       const payload = await buildPushPayload({ data: JSON.stringify(m), options: { ttl: 600, urgency: 'high' } }, s, vapid);
       const r = await fetch(s.endpoint, payload);
+      if (!r.ok) console.log(`push ${r.status} ${new URL(s.endpoint).host}: ${(await r.text()).slice(0, 300)}`);
       if (r.status === 404 || r.status === 410) dead.add(s.endpoint);
-    } catch { /* тимчасова помилка — наступна хвилина */ }
+    } catch (e) { console.log('push error', String(e)); }
   })));
   if (dead.size) await put(env, 'subs', subs.filter((s) => !dead.has(s.endpoint)));
 }

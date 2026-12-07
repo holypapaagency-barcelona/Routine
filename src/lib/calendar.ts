@@ -14,7 +14,7 @@ export const BIRTHDAYS_ID = 'addressbook#contacts@group.v.calendar.google.com';
 const COLOR: Record<string, string> = { health: '10', work: '9', study: '5', home: '7', personal: '4' };
 
 
-/** Deep link: opens Routine straight on the «Почати / Завершити» dialog of this occurrence. */
+/** Deep link: opens Routine VdM straight on the «Почати / Завершити» dialog of this occurrence. */
 const openLink = (key: string) => (typeof location === 'undefined' ? '' : `${location.origin}${import.meta.env.BASE_URL}?act=open&key=${encodeURIComponent(key)}`);
 
 export interface EventBody {

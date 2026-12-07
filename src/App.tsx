@@ -25,7 +25,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'day', label: 'День', icon: '☀️' },
   { id: 'week', label: 'Тиждень', icon: '🗓️' },
   { id: 'work', label: 'Work', icon: '💼' },
-  { id: 'lab', label: 'Laboratory', icon: '🧪' },
+  { id: 'lab', label: 'Laboratory VdM', icon: '🧪' },
   { id: 'vdm', label: 'Val del Mar', icon: '🎨' },
   { id: 'stats', label: 'Графіки', icon: '📈' },
   { id: 'settings', label: 'Ще', icon: '⚙️' },
@@ -74,7 +74,7 @@ export function App() {
       <nav aria-label="Навігація" className="safe-b fixed inset-x-0 bottom-0 z-30 flex border-t border-slate-200 bg-white/95 backdrop-blur md:static md:w-56 md:flex-col md:gap-1 md:border-r md:border-t-0 md:bg-transparent md:p-3 md:pt-6">
         <div className="hidden px-3 pb-4 text-xl font-bold text-indigo-600 md:block">Routine VdM</div>
         {TABS.map((t, i) => (
-          <button key={t.id} onClick={() => setTab(t.id)} aria-current={tab === t.id} title={`Клавіша ${i + 1}`} className={cx('flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] md:min-h-11 md:flex-none md:flex-row md:justify-start md:gap-3 md:rounded-xl md:px-3 md:text-sm', tab === t.id ? 'font-semibold text-indigo-600 md:bg-indigo-50' : 'text-slate-500 md:hover:bg-slate-100')}>
+          <button key={t.id} onClick={() => setTab(t.id)} aria-current={tab === t.id} title={`Клавіша ${i + 1}`} className={cx('flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-center text-[11px] leading-tight md:min-h-11 md:flex-none md:flex-row md:justify-start md:gap-3 md:rounded-xl md:px-3 md:text-sm', tab === t.id ? 'font-semibold text-indigo-600 md:bg-indigo-50' : 'text-slate-500 md:hover:bg-slate-100')}>
             <span className="relative text-lg md:text-base">{t.icon}{(() => { const n = t.id === 'lab' ? lab.critical : t.id === 'vdm' && tab !== 'vdm' ? vdm.unseen : 0; return n > 0 && <i className="absolute -right-2 -top-1 grid min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-bold not-italic leading-4 text-white">{n > 99 ? '99+' : n}</i>; })()}</span>{t.label}
           </button>
         ))}

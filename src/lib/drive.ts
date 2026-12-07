@@ -112,7 +112,7 @@ export async function download(clientId: string, fileId: string): Promise<SyncDo
 
 export const upload = (clientId: string, fileId: string | null, doc: SyncDoc) => uploadJson(clientId, fileId, FILE_NAME, doc);
 
-/** Any small JSON file in the app's hidden Drive folder (used to relay Laboratory notifications to the phone). */
+/** Any small JSON file in the app's hidden Drive folder (used to relay Laboratory VdM notifications to the phone). */
 export async function downloadJson<T>(clientId: string, fileId: string): Promise<T> {
   return (await (await gapi(clientId, `${API}/${fileId}?alt=media`)).json()) as T;
 }
