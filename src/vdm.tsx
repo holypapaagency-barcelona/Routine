@@ -4,7 +4,7 @@ import { pushNotice } from './lib/notice';
 const CFG_KEY = 'routine.vdm.v1';
 const NOTIFIED_KEY = 'routine.vdm.notified';
 const VIEWED_KEY = 'routine.vdm.viewed';
-const POLL_MS = 60_000;
+const POLL_MS = 60 * 60_000;
 
 export interface VdmMessage { id: string; form: 'contact' | 'commission' | 'withdrawal' | string; name: string; email: string; lang: string; fields: Record<string, string>; at: string }
 export interface VdmOrder {

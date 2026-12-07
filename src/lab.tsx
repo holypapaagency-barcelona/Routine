@@ -4,7 +4,7 @@ import { downloadJson, findFile, uploadJson } from './lib/drive';
 
 const CFG_KEY = 'routine.lab.v1';
 const SEEN_KEY = 'routine.lab.seen';
-const POLL_MS = 60_000;
+const POLL_MS = 30 * 60_000;
 const RELAY_FILE = 'routine-lab.json';
 const RELAY_PUSH_MS = 10 * 60_000;
 

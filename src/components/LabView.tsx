@@ -39,7 +39,7 @@ export function LabView() {
         <div className="min-w-0">
           <div className="font-medium">Сповіщення · {state}</div>
           <div className="truncate text-xs text-slate-500">
-            {lab.status === 'idle' && lab.lastOk ? `оновлено ${new Date(lab.lastOk).toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit' })}${lab.source === 'drive' ? ' · з комп’ютера через Google Drive' : ' · раз на хвилину'}` : lab.message ?? ''}
+            {lab.status === 'idle' && lab.lastOk ? `оновлено ${new Date(lab.lastOk).toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit' })}${lab.source === 'drive' ? ' · з комп’ютера через Google Drive' : ' · кожні 30 хв'}` : lab.message ?? ''}
           </div>
         </div>
         <Btn variant="soft" onClick={lab.refresh}>↻</Btn>

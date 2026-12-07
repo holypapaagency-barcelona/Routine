@@ -100,7 +100,7 @@ export function VdmView() {
           <div className="min-w-0">
             <div className="font-medium">Сайт · {state}</div>
             <div className="truncate text-xs text-slate-500">
-              {v.status === 'idle' && v.lastOk ? `оновлено ${new Date(v.lastOk).toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit' })} · раз на хвилину` : v.message ?? ''}
+              {v.status === 'idle' && v.lastOk ? `оновлено ${new Date(v.lastOk).toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit' })} · кожну годину` : v.message ?? ''}
             </div>
           </div>
           <Btn variant="soft" onClick={v.refresh}>↻</Btn>
