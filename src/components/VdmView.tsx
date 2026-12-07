@@ -59,7 +59,7 @@ function OrderCard({ o, fresh }: { o: VdmOrder; fresh: boolean }) {
 
 export function VdmView() {
   const v = useVdm();
-  const [sub, setSub] = useState<Sub>('messages');
+  const [sub, setSub] = useState<Sub>('orders');
   const [siteUrl, setSiteUrl] = useState(v.cfg.siteUrl);
   const [token, setToken] = useState(v.cfg.token);
 
@@ -82,7 +82,7 @@ export function VdmView() {
     </div>
   );
 
-  const tabs: { id: Sub; label: string; n: number }[] = [{ id: 'messages', label: '💌 Звернення', n: v.messages.length }, { id: 'orders', label: '🛍️ Замовлення', n: v.orders.length }];
+  const tabs: { id: Sub; label: string; n: number }[] = [{ id: 'orders', label: '🛍️ Замовлення', n: v.orders.length }, { id: 'messages', label: '💌 Звернення', n: v.messages.length }];
   return (
     <div className="mx-auto max-w-4xl">
       <div className="mb-3 flex items-center justify-between gap-2">
