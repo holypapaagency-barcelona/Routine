@@ -35,4 +35,4 @@ npx wrangler deploy                           # нова адреса → VITE_P
 Trello ключ/токен зберігаються лише в браузері пристрою: нові — https://trello.com/power-ups/admin (інструкція в README).
 
 ## 5. Laboratory VdM (локально)
-`Laboratory/launch_app.sh` і `~/Applications/Laboratory VdM.app` (створення: `Laboratory/DEV.md`). Автозапуск серверів: `com.kupazhlab.server` і `com.kupazhlab.notifier` у launchd.
+`~/VSCode/Laboratory VdM/launch_app.sh` і `~/Applications/Laboratory VdM.app` (створення: `Laboratory VdM/DEV.md`; сервіс запускається як `python -m streamlit`, бо у шляху є пробіл). Автозапуск серверів: `com.kupazhlab.server` і `com.kupazhlab.notifier` у launchd.
