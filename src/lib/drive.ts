@@ -22,13 +22,32 @@ function loadGis(): Promise<void> {
   return gis;
 }
 
-let token: { value: string; exp: number } | null = null;
-export const hasToken = () => !!token && token.exp > Date.now();
-export const forgetToken = () => { token = null; };
+const TOKEN_KEY = 'routine.gtoken.v1';
+const HINT_KEY = 'routine.gemail.v1';
+type Tok = { value: string; exp: number };
+
+/** The access token lives ~1 h; keep it across app restarts so reopening within that time needs no sign-in at all. */
+function loadToken(): Tok | null {
+  try {
+    const t = JSON.parse(localStorage.getItem(TOKEN_KEY) ?? 'null') as Tok | null;
+    return t && typeof t.value === 'string' && t.exp > Date.now() ? t : null;
+  } catch { return null; }
+}
+let tok: Tok | null = loadToken();
+const setTok = (t: Tok | null) => {
+  tok = t;
+  try { if (t) localStorage.setItem(TOKEN_KEY, JSON.stringify(t)); else localStorage.removeItem(TOKEN_KEY); } catch { /* ignore */ }
+};
+/** Last signed-in account: lets Google approve silently, with no account chooser. */
+const emailHint = () => { try { return localStorage.getItem(HINT_KEY) ?? ''; } catch { return ''; } };
+const setHint = (e: string) => { try { if (e) localStorage.setItem(HINT_KEY, e); else localStorage.removeItem(HINT_KEY); } catch { /* ignore */ } };
+
+export const hasToken = () => !!tok && tok.exp > Date.now();
+export const forgetToken = () => setTok(null);
 
 /** interactive=true must be called from a user gesture (opens Google's popup). */
 export async function getToken(clientId: string, interactive: boolean): Promise<string> {
-  if (token && token.exp > Date.now()) return token.value;
+  if (tok && tok.exp > Date.now()) return tok.value;
   await loadGis();
   return new Promise<string>((resolve, reject) => {
     const client = google.accounts.oauth2.initTokenClient({
@@ -36,12 +55,14 @@ export async function getToken(clientId: string, interactive: boolean): Promise<
       scope: SCOPE,
       callback: (r) => {
         if (r.error || !r.access_token) return reject(new DriveError(r.error_description ?? r.error ?? 'Авторизація не вдалася', r.error === 'invalid_client' ? 'config' : 'auth'));
-        token = { value: r.access_token, exp: Date.now() + (Number(r.expires_in) - 60) * 1000 };
-        resolve(token.value);
+        setTok({ value: r.access_token, exp: Date.now() + (Number(r.expires_in) - 60) * 1000 });
+        resolve(r.access_token);
       },
       error_callback: (e) => reject(new DriveError(e.type === 'popup_closed' ? 'Вікно входу закрито' : 'Потрібен вхід у Google', 'auth')),
     });
-    client.requestAccessToken({ prompt: interactive ? 'select_account' : '' });
+    const hint = emailHint();
+    // With a known account the popup closes by itself (no chooser); otherwise ask which account.
+    client.requestAccessToken({ prompt: interactive && !hint ? 'select_account' : '', ...(hint ? { login_hint: hint } : {}) });
   });
 }
 
@@ -57,14 +78,14 @@ export async function gapi(clientId: string, url: string, init: RequestInit = {}
   if (res.ok) return res;
   const st = res.status;
   if (st === 401) {
-    token = null;
+    setTok(null);
     if (retry) return gapi(clientId, url, init, false);
     throw new DriveError('Сесію Google завершено — увійдіть знову', 'auth', st);
   }
   const text = await res.text().catch(() => '');
   if (st === 429 || (st === 403 && /rateLimitExceeded|userRateLimitExceeded|quotaExceeded/i.test(text))) throw new DriveError('Забагато запитів до Google', 'rate', st);
   if (st === 403 && /insufficientPermissions|ACCESS_TOKEN_SCOPE_INSUFFICIENT|insufficient authentication scopes/i.test(text)) {
-    token = null;
+    setTok(null);
     throw new DriveError('Потрібен новий дозвіл (Календар) — натисніть «Увійти знову»', 'auth', st);
   }
   if (st === 404) throw new DriveError('Не знайдено', 'notfound', st);
@@ -125,8 +146,9 @@ export async function uploadJson(clientId: string, fileId: string | null, name: 
 }
 
 export function revoke() {
-  if (token && typeof google !== 'undefined') google.accounts.oauth2.revoke(token.value, () => {});
-  token = null;
+  if (tok && typeof google !== 'undefined') google.accounts.oauth2.revoke(tok.value, () => {});
+  setTok(null);
+  setHint('');
 }
 
 /** Verified email of the Google account that granted the token. */
@@ -138,8 +160,9 @@ export async function userEmail(clientId: string, interactive: boolean): Promise
   } catch {
     throw new DriveError('Немає зʼєднання з мережею', 'offline');
   }
-  if (!res.ok) { token = null; throw new DriveError('Не вдалося перевірити акаунт Google', 'auth'); }
+  if (!res.ok) { setTok(null); throw new DriveError('Не вдалося перевірити акаунт Google', 'auth'); }
   const j = (await res.json()) as { email?: string; email_verified?: boolean };
   if (!j.email || j.email_verified === false) throw new DriveError('Пошта акаунта не підтверджена', 'auth');
+  setHint(j.email.toLowerCase());
   return j.email.toLowerCase();
 }

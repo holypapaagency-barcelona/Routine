@@ -98,6 +98,15 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     return () => { clearInterval(iv); document.removeEventListener('visibilitychange', kick); window.removeEventListener('online', kick); };
   }, [cfg.enabled, sync]);
 
+  // Browsers only open Google's sign-in popup from a tap: when it is needed, the very next tap anywhere in the app does it
+  // (with the saved account the popup closes by itself), so there is no button to hunt for.
+  useEffect(() => {
+    if (!cfg.enabled || status !== 'needs-auth') return;
+    const on = () => void sync(true);
+    document.addEventListener('pointerup', on, { once: true, capture: true });
+    return () => document.removeEventListener('pointerup', on, { capture: true });
+  }, [cfg.enabled, status, sync]);
+
   // Push shortly after local edits.
   useEffect(() => {
     if (!cfg.enabled) return;
