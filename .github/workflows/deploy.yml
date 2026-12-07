@@ -30,7 +30,7 @@ jobs:
           BASE: /${{ github.event.repository.name }}/
           VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
           VITE_ALLOWED_EMAIL_SHA256: ${{ vars.VITE_ALLOWED_EMAIL_SHA256 }}
-          VITE_PUSH_URL: ${{ vars.VITE_PUSH_URL }}
+          VITE_PUSH_URL: ${{ vars.VITE_PUSH_URL || 'https://routine-vdm-push.routine-vdm-push.workers.dev' }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

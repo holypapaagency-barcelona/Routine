@@ -61,7 +61,7 @@ npx wrangler secret put VAPID_PRIVATE
 npx wrangler secret put ALLOWED_EMAIL_SHA256   # npm run lock -- you@gmail.com (у корені)
 npx wrangler deploy                            # покаже адресу https://routine-vdm-push.<акаунт>.workers.dev
 ```
-Далі в GitHub: Settings → Secrets and variables → Actions → **Variables** → `VITE_PUSH_URL` = адреса Worker; запустити деплой (пуш або «Run workflow»).
+Адреса Worker (`https://routine-vdm-push.routine-vdm-push.workers.dev`) вже прописана в `.github/workflows/deploy.yml` як значення за замовчанням для `VITE_PUSH_URL`; змінна репозиторію з такою назвою перекриває її. KV-сховище `STATE` і секрети створені; ключ `VAPID_PRIVATE` лежить лише в Cloudflare.
 
 **На кожному пристрої:** відкрити Routine VdM (iPhone — з іконки на головному екрані, iOS 16.4+) → «Ще» → «Сповіщення Routine VdM (push)» → «Увімкнути push на цьому пристрої» → «Надіслати тест». Після цього вимкнути сповіщення застосунків «Календар»/«Google Календар» на iPhone, якщо вони ще лишились.
 
