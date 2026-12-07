@@ -11,6 +11,12 @@ export const BIRTHDAYS_ID = 'addressbook#contacts@group.v.calendar.google.com';
 /** Calendar colorId per category (Google's fixed palette). */
 const COLOR: Record<string, string> = { health: '10', work: '9', study: '5', home: '7', personal: '4' };
 
+/** Native calendar alert (phone + Apple Watch) fires this many minutes before the start, even when the app is closed. */
+export const CAL_REMIND_MIN = 5;
+
+/** Deep link: opens Routine straight on the «Почати / Завершити» dialog of this occurrence. */
+const openLink = (key: string) => (typeof location === 'undefined' ? '' : `${location.origin}${import.meta.env.BASE_URL}?act=open&key=${encodeURIComponent(key)}`);
+
 export interface EventBody {
   id: string;
   status: 'confirmed';
@@ -19,6 +25,7 @@ export interface EventBody {
   start: { date: string } | { dateTime: string; timeZone: string };
   end: { date: string } | { dateTime: string; timeZone: string };
   colorId?: string;
+  source?: { title: string; url: string };
   reminders: { useDefault: false; overrides: { method: 'popup'; minutes: number }[] };
   extendedProperties: { private: { routine: '1'; sig: string; keep?: '1' } };
 }
@@ -44,15 +51,17 @@ async function buildDesired(items: Item[], overrides: Record<string, Override>, 
     if (o.status === 'skipped') continue;
     const id = await sha256Hex(o.key);
     const timed = !!o.time;
+    const link = openLink(o.key);
     const base = {
       id,
       status: 'confirmed' as const,
       summary: `${PREFIX[o.status]}${o.item.title}`,
-      description: `Routine · ${CATEGORIES.find((c) => c.id === o.item.category)?.label ?? o.item.category}`,
+      description: `Routine · ${CATEGORIES.find((c) => c.id === o.item.category)?.label ?? o.item.category}${link ? `\n▶ Почати / Завершити: ${link}` : ''}`,
+      ...(link ? { source: { title: 'Routine', url: link } } : {}),
       start: timed ? dt(o.date, timeToMin(o.time!), tz) : { date: o.date },
       end: timed ? dt(o.date, timeToMin(o.time!) + Math.max(o.durationMin, 15), tz) : { date: addDays(o.date, 1) },
       colorId: COLOR[o.item.category],
-      reminders: { useDefault: false as const, overrides: timed && o.item.remindBefore !== null ? [{ method: 'popup' as const, minutes: o.item.remindBefore }] : [] },
+      reminders: { useDefault: false as const, overrides: timed && o.item.remindBefore !== null ? [{ method: 'popup' as const, minutes: CAL_REMIND_MIN }] : [] },
     };
     const sig = (await sha256Hex(JSON.stringify(base))).slice(0, 16);
     // Birthdays are never removed from the calendar by this app (keep marker).

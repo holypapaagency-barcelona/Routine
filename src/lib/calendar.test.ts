@@ -14,7 +14,7 @@ describe('buildEvents', () => {
     expect(id).toMatch(/^[0-9a-f]{64}$/);
     expect(ev.start).toEqual({ dateTime: '2026-03-02T09:00:00', timeZone: tz });
     expect(ev.end).toEqual({ dateTime: '2026-03-02T09:30:00', timeZone: tz });
-    expect(ev.reminders.overrides).toEqual([{ method: 'popup', minutes: 10 }]);
+    expect(ev.reminders.overrides).toEqual([{ method: 'popup', minutes: 5 }]);
   });
   it('all-day when untimed; status prefix; skipped omitted; moved follows override', async () => {
     const untimed = { ...base, time: undefined };
