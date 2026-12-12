@@ -12,6 +12,6 @@ binding = "STATE"
 id = "9810106d6e354913a9b3e6f5e6c02e4d"
 
 [vars]
-VAPID_SUBJECT = "mailto:push@routine.invalid"
+VAPID_SUBJECT = "https://holypapaagency-barcelona.github.io/Routine/"
 ALLOWED_ORIGINS = "https://holypapaagency-barcelona.github.io,http://localhost:5173"
 # Секрети (wrangler secret put): VAPID_PUBLIC, VAPID_PRIVATE, ALLOWED_EMAIL_SHA256

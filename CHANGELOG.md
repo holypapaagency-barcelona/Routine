@@ -1,5 +1,8 @@
 # Історія змін
 
+## Не випущено
+- Push Worker: `VAPID_SUBJECT` змінено з `mailto:…@routine.invalid` на `https://` URL застосунку — Apple відхиляла такий підпис (`403 BadJwtToken`), тож на iPhone/Apple Watch push не приходили.
+
 ## 1.1 — стабільна (2026-12-07), тег `v1.1-stable`; відновлення — [RESTORE.md](RESTORE.md)
 - Вкладка й вікно «Laboratory» → **Laboratory VdM**; усі тексти «Routine» → «Routine VdM».
 - Локальні папки: `Routine` → `Routine VdM`, `Laboratory` → `Laboratory VdM` (launchd, venv і ярлик оновлено).
