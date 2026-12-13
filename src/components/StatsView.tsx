@@ -15,7 +15,7 @@ const PERIODS: { id: Period; label: string; count: number; days: number }[] = [
 ];
 
 const Card = ({ title, children }: { title: string; children: React.ReactNode }) => (
-  <section className="rounded-2xl bg-white p-4 shadow-sm"><h3 className="mb-3 text-sm font-semibold text-slate-600">{title}</h3>{children}</section>
+  <section className="rounded-2xl bg-surface p-4 shadow-sm"><h3 className="mb-3 text-sm font-semibold text-slate-600">{title}</h3>{children}</section>
 );
 
 export function StatsView() {
@@ -43,7 +43,7 @@ export function StatsView() {
     <div className="mx-auto grid max-w-6xl items-start gap-4 lg:grid-cols-2">
       <div className="flex gap-1 rounded-xl lg:col-span-2 bg-slate-200/70 p-1">
         {PERIODS.map((p) => (
-          <button key={p.id} onClick={() => setPeriod(p.id)} className={cx('min-h-9 flex-1 rounded-lg text-sm font-medium', period === p.id ? 'bg-white shadow-sm' : 'text-slate-600')}>{p.label}</button>
+          <button key={p.id} onClick={() => setPeriod(p.id)} className={cx('min-h-9 flex-1 rounded-lg text-sm font-medium', period === p.id ? 'bg-surface shadow-sm' : 'text-slate-600')}>{p.label}</button>
         ))}
       </div>
 
@@ -55,7 +55,7 @@ export function StatsView() {
               { l: 'Серія днів', v: `${streak.current} 🔥` },
               { l: 'Рекорд', v: String(streak.best) },
             ].map((s) => (
-              <div key={s.l} className="rounded-2xl bg-white p-3 text-center shadow-sm"><div className="text-xl font-bold">{s.v}</div><div className="text-xs text-slate-500">{s.l}</div></div>
+              <div key={s.l} className="rounded-2xl bg-surface p-3 text-center shadow-sm"><div className="text-xl font-bold">{s.v}</div><div className="text-xs text-slate-500">{s.l}</div></div>
             ))}
           </div>
           <p className="-mt-2 text-xs text-slate-400 lg:col-span-2">Серія — підряд дні з виконанням ≥ 80% (дні без справ не рахуються). «Частково» = 0,5.</p>

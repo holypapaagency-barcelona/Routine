@@ -42,7 +42,7 @@ export function DayView({ date, setDate, onOpen, onNew }: { date: DateStr; setDa
       {!isToday && <button onClick={() => setDate(today())} className="mb-3 text-sm text-indigo-600">До сьогодні</button>}
 
       {t.scheduled > 0 && (
-        <div className="mb-4 rounded-2xl bg-white p-3 shadow-sm">
+        <div className="mb-4 rounded-2xl bg-surface p-3 shadow-sm">
           <div className="mb-1.5 flex justify-between text-sm"><span>Виконано {t.done} з {t.scheduled}{t.partial ? ` (+${t.partial} частково)` : ''}</span><span className="font-semibold">{Math.round((t.rate ?? 0) * 100)}%</span></div>
           <div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${(t.rate ?? 0) * 100}%` }} /></div>
         </div>

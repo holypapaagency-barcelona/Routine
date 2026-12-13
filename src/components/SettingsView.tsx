@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { exportJson } from '../lib/storage';
+import { loadTheme, setTheme, type Theme } from '../lib/theme';
 import { permission, requestPermission, type Perm } from '../lib/notify';
 import { today } from '../lib/date';
 import { useStore } from '../store';
@@ -24,7 +25,7 @@ function SyncSection() {
   const s = useSync();
   const [id, setId] = useState(s.clientId);
   return (
-    <section className="rounded-2xl bg-white p-4 shadow-sm">
+    <section className="rounded-2xl bg-surface p-4 shadow-sm">
       <h3 className="mb-1 font-semibold">Синхронізація (Google Drive)</h3>
       <p className="mb-3 text-sm text-slate-500">Усі пристрої, де ви увійшли в один акаунт Google, працюють з однією базою. Дані лежать у прихованій папці додатка на вашому Drive.</p>
       {s.enabled ? (
@@ -58,7 +59,7 @@ function PushSection() {
     setOn(pushEnabled()); setBusy(false);
   };
   return (
-    <section className="rounded-2xl bg-white p-4 shadow-sm">
+    <section className="rounded-2xl bg-surface p-4 shadow-sm">
       <h3 className="mb-1 font-semibold">Сповіщення Routine VdM (push)</h3>
       <p className="mb-3 text-sm text-slate-500">Усі нагадування (за 5 хв до початку) і сигнали таймера приходять від Routine VdM на кожен ввімкнений пристрій, навіть коли додаток закритий; Apple Watch дублює їх з iPhone. Календар Google при цьому мовчить.</p>
       {!pushConfigured ? <p className="text-sm text-amber-700">Не налаштовано: збірка без адреси сервера push (VITE_PUSH_URL), див. README.</p>
@@ -88,7 +89,7 @@ function CalendarSection() {
   useEffect(() => { if (enabled) refreshCalendars(); }, [enabled, refreshCalendars]);
   const text = { off: 'Вимкнено', idle: 'Синхронізовано', syncing: 'Оновлення календаря…', 'needs-auth': 'Потрібен вхід у Google', offline: 'Немає мережі', error: 'Помилка' } as const;
   return (
-    <section className="rounded-2xl bg-white p-4 shadow-sm">
+    <section className="rounded-2xl bg-surface p-4 shadow-sm">
       <h3 className="mb-1 font-semibold">Google Календар</h3>
       <p className="mb-3 text-sm text-slate-500">Справи з Routine VdM зʼявляються в основному календарі вашого акаунта (колір за категорією, сповіщення — від Routine VdM, календар їх не дублює). Повна двостороння синхронізація: зміни справ у Routine потрапляють у календар, а перенесення, редагування та видалення в календарі — у Routine. Нові події календаря зʼявляються як разові справи. Автоматична перевірка кожні 5 хв, поки додаток відкритий (кнопка «↻» — вручну).</p>
       {c.cfg.enabled ? (
@@ -107,7 +108,7 @@ function CalendarSection() {
             ))}
           </div>
           <label className="mb-3 flex items-center gap-2 text-sm">Горизонт:
-            <select value={c.cfg.days} onChange={(e) => c.setDays(Number(e.target.value))} className="h-10 rounded-xl border border-slate-200 bg-white px-2">
+            <select value={c.cfg.days} onChange={(e) => c.setDays(Number(e.target.value))} className="h-10 rounded-xl border border-slate-200 bg-surface px-2">
               <option value={14}>14 днів</option><option value={30}>30 днів</option><option value={60}>60 днів</option>
             </select>
           </label>
@@ -135,7 +136,7 @@ function TrelloSection() {
   const text = { off: 'Вимкнено', idle: 'Синхронізовано', syncing: 'Синхронізація…', 'needs-auth': 'Ключ або токен недійсні', offline: 'Немає мережі', error: 'Помилка' } as const;
   const input = 'mb-2 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-indigo-500';
   return (
-    <section className="rounded-2xl bg-white p-4 shadow-sm">
+    <section className="rounded-2xl bg-surface p-4 shadow-sm">
       <h3 className="mb-1 font-semibold">Trello</h3>
       <p className="mb-3 text-sm text-slate-500">Картки з терміном зʼявляються як справи (з нагадуваннями), позначка «виконано» і перенесення синхронізуються в обидва боки. Прострочені картки нагадують раз на день. Додаток нічого не видаляє й не архівує в Trello.</p>
       {t.cfg.enabled ? (
@@ -154,7 +155,7 @@ function TrelloSection() {
           </div>
           <label className="mb-3 block text-sm">
             <span className="mb-1 block text-xs font-medium text-slate-500">Список для нових справ із Routine VdM (необовʼязково)</span>
-            <select value={t.cfg.targetList ?? ''} onChange={(e) => t.setTargetList(e.target.value)} className="h-11 w-full rounded-xl border border-slate-200 bg-white px-2">
+            <select value={t.cfg.targetList ?? ''} onChange={(e) => t.setTargetList(e.target.value)} className="h-11 w-full rounded-xl border border-slate-200 bg-surface px-2">
               <option value="">Не створювати картки в Trello</option>
               {t.cfg.knownBoards.filter((b) => t.cfg.boards.includes(b.id)).map((b) => (
                 <optgroup key={b.id} label={b.name}>
@@ -183,6 +184,21 @@ function TrelloSection() {
           <p className="mt-2 text-xs text-slate-400">Ключ і токен зберігаються лише в цьому браузері; на кожному пристрої вводяться окремо. Відкликати доступ: Trello → Settings → Applications.</p>
         </>
       )}
+    </section>
+  );
+}
+
+function ThemeSection() {
+  const [theme, setState] = useState<Theme>(loadTheme);
+  const pick = (t: Theme) => { setTheme(t); setState(t); };
+  return (
+    <section className="rounded-2xl bg-surface p-4 shadow-sm">
+      <h3 className="mb-2 font-semibold">Тема</h3>
+      <div role="group" aria-label="Тема" className="flex gap-1 rounded-xl bg-slate-200/70 p-1">
+        {([['light', '☀️ Світла'], ['dark', '🌙 Темна']] as const).map(([id, label]) => (
+          <button key={id} aria-pressed={theme === id} onClick={() => pick(id)} className={`min-h-11 flex-1 rounded-lg text-sm ${theme === id ? 'bg-surface font-semibold shadow-sm' : 'text-slate-500'}`}>{label}</button>
+        ))}
+      </div>
     </section>
   );
 }
@@ -217,11 +233,12 @@ export function SettingsView() {
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-4">
       {persistError && <div className="rounded-2xl bg-rose-50 p-3 text-sm text-rose-700">Не вдалося зберегти дані у браузері (сховище заповнене або вимкнене). Зробіть експорт у JSON.</div>}
+      <ThemeSection />
       <SyncSection />
       <PushSection />
       <CalendarSection />
       <TrelloSection />
-      <section className="rounded-2xl bg-white p-4 shadow-sm">
+      <section className="rounded-2xl bg-surface p-4 shadow-sm">
         <h3 className="mb-2 font-semibold">Нагадування</h3>
         <label className="mb-2 flex items-center justify-between gap-3">
           <span className="text-sm">Показувати нагадування</span>
@@ -232,7 +249,7 @@ export function SettingsView() {
         <p className="mt-2 text-xs text-slate-400">Усередині додатка нагадування показуються самі; коли він закритий, їх надсилає push (блок вище).</p>
       </section>
 
-      <section className="rounded-2xl bg-white p-4 shadow-sm">
+      <section className="rounded-2xl bg-surface p-4 shadow-sm">
         <h3 className="mb-2 font-semibold">Дані</h3>
         <p className="mb-3 text-sm text-slate-500">Копія зберігається локально в цьому браузері й працює офлайн. Резервна копія — експорт/імпорт JSON.</p>
         <div className="flex flex-wrap gap-2">
@@ -244,7 +261,7 @@ export function SettingsView() {
         <p className="mt-2 text-xs text-slate-400">Імпорт замінює всі поточні дані (і на синхронізованих пристроях теж).</p>
       </section>
 
-      <section className="rounded-2xl bg-white p-4 shadow-sm">
+      <section className="rounded-2xl bg-surface p-4 shadow-sm">
         <h3 className="mb-2 font-semibold">Стартові дані</h3>
         <div className="flex flex-wrap gap-2">
           {confirm === 'demo' ? <Btn variant="danger" onClick={() => { loadDemo(); setConfirm(null); }}>Так, замінити демо-даними</Btn> : <Btn variant="ghost" onClick={() => setConfirm('demo')}>Завантажити демо</Btn>}

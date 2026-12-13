@@ -19,7 +19,7 @@ export function LabView() {
       <h2 className={cx('mb-2 text-sm font-semibold', color)}>{title} ({items.length})</h2>
       <div className="flex flex-col gap-2">
         {items.map((i) => (
-          <div key={i.id} className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+          <div key={i.id} className="rounded-2xl border border-slate-200 bg-surface p-3 shadow-sm">
             <div className="font-medium">{i.title}</div>
             <div className="text-sm text-slate-500">{i.body}</div>
           </div>
@@ -35,7 +35,7 @@ export function LabView() {
         <a href={lab.cfg.appUrl} target="_blank" rel="noreferrer" className="text-sm text-indigo-600">Відкрити KupazhLab ↗</a>
       </div>
 
-      <div className="mb-4 flex items-center justify-between gap-2 rounded-2xl bg-white p-3 text-sm shadow-sm">
+      <div className="mb-4 flex items-center justify-between gap-2 rounded-2xl bg-surface p-3 text-sm shadow-sm">
         <div className="min-w-0">
           <div className="font-medium">Сповіщення · {state}</div>
           <div className="truncate text-xs text-slate-500">
@@ -51,7 +51,7 @@ export function LabView() {
           const nCrit = all.filter((i) => i.level === 'critical').length;
           return (
             <button key={g.id} role="tab" aria-selected={group === g.id} onClick={() => setGroup(g.id)}
-              className={cx('flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg text-sm', group === g.id ? 'bg-white font-semibold text-indigo-600 shadow-sm' : 'text-slate-500')}>
+              className={cx('flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg text-sm', group === g.id ? 'bg-surface font-semibold text-indigo-600 shadow-sm' : 'text-slate-500')}>
               {g.label}
               {all.length > 0 && <span className={cx('rounded-full px-2 text-xs font-bold', nCrit > 0 ? 'bg-rose-500 text-white' : 'bg-amber-100 text-amber-700')}>{all.length}</span>}
             </button>
@@ -65,7 +65,7 @@ export function LabView() {
 
       {lab.status === 'offline' && (
         <div className="mb-4 rounded-2xl bg-amber-50 p-3 text-sm text-amber-800">
-          Запустіть сервер сповіщень у папці Laboratory: <code className="rounded bg-white px-1">.venv/bin/python notifier.py</code> (автозапуск описано в DEV.md).
+          Запустіть сервер сповіщень у папці Laboratory: <code className="rounded bg-surface px-1">.venv/bin/python notifier.py</code> (автозапуск описано в DEV.md).
           Chrome може попросити дозвіл на доступ до локальної мережі, його треба дозволити. На телефоні сповіщення приходять через Google Drive (потрібна увімкнена синхронізація).
         </div>
       )}

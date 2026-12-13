@@ -16,7 +16,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error?: 
   render() {
     if (!this.state.error) return this.props.children;
     return (
-      <div className="mx-auto mt-10 max-w-sm rounded-2xl bg-white p-6 text-center shadow-sm">
+      <div className="mx-auto mt-10 max-w-sm rounded-2xl bg-surface p-6 text-center shadow-sm">
         <div className="mb-2 text-3xl">⚠️</div>
         <div className="mb-1 font-semibold">Вкладка не відкрилась</div>
         <p className="mb-4 break-words text-sm text-slate-500">{this.state.error.message}</p>

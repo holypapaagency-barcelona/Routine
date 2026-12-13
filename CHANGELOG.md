@@ -1,6 +1,7 @@
 # Історія змін
 
 ## Не випущено
+- Перемикач теми «Світла / Темна» у вкладці «Ще» (окремо на кожному пристрої).
 - Push Worker: `VAPID_SUBJECT` змінено з `mailto:…@routine.invalid` на `https://` URL застосунку — Apple відхиляла такий підпис (`403 BadJwtToken`), тож на iPhone/Apple Watch push не приходили.
 
 ## 1.1 — стабільна (2026-12-07), тег `v1.1-stable`; відновлення — [RESTORE.md](RESTORE.md)

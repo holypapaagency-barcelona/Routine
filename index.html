@@ -10,6 +10,9 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Routine VdM</title>
+    <script>
+      try { if (localStorage.getItem('routine.theme') === 'dark') { document.documentElement.classList.add('dark'); document.querySelector('meta[name="theme-color"]').content = '#0f172a'; } } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

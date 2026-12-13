@@ -1,6 +1,41 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+@theme { --color-surface: #fff; }
+
 :root { color-scheme: light; }
+/* Темна тема: фони й нейтральні кольори перевизначаються змінними, компоненти не змінюються.
+   slate-900 лишається темним (на ньому білий текст). */
+html.dark {
+  color-scheme: dark;
+  --color-surface: #1e293b;
+  --color-slate-50: #273449;
+  --color-slate-100: #263247;
+  --color-slate-200: #334155;
+  --color-slate-300: #475569;
+  --color-slate-400: #7c8aa0;
+  --color-slate-500: #94a3b8;
+  --color-slate-600: #b6c2d2;
+  --color-slate-700: #d5dde8;
+  --color-indigo-50: #262a55;
+  --color-indigo-100: #312e6b;
+  --color-rose-50: #3f1d2b;
+  --color-rose-100: #56202f;
+  --color-rose-200: #7f2a3d;
+  --color-emerald-50: #0f3329;
+  --color-emerald-100: #124536;
+  --color-amber-50: #38290f;
+  --color-amber-100: #4a3510;
+}
+/* Кольоровий текст світлішає (ті самі відтінки як фон кнопок не чіпаємо). */
+@layer utilities {
+  :where(.dark) :is(.text-indigo-600, .text-indigo-700) { color: var(--color-indigo-300); }
+  :where(.dark) :is(.text-rose-600, .text-rose-700) { color: var(--color-rose-300); }
+  :where(.dark) :is(.text-emerald-600, .text-emerald-700) { color: var(--color-emerald-300); }
+  :where(.dark) :is(.text-amber-600, .text-amber-700, .text-amber-800) { color: var(--color-amber-300); }
+}
+html.dark .recharts-cartesian-grid line { stroke: #334155; }
+html.dark .recharts-default-tooltip { background: #1e293b !important; border-color: #334155 !important; }
 /* Laptop/desktop: +4px base size; all rem-based text and spacing scale with it. */
 @media (min-width: 768px) { html { font-size: 20px; } }
 html, body, #root { height: 100%; }
@@ -12,6 +47,7 @@ body {
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
 }
+html.dark body { background: #0f172a; color: #e2e8f0; }
 .safe-b { padding-bottom: env(safe-area-inset-bottom); }
 .safe-t { padding-top: env(safe-area-inset-top); }
 button { cursor: pointer; }

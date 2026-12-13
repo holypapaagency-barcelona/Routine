@@ -11,8 +11,8 @@ export function Btn({ variant = 'ghost', className, ...p }: ButtonHTMLAttributes
         'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3.5 text-sm font-medium transition active:scale-[.97]',
         variant === 'primary' && 'bg-indigo-600 text-white shadow-sm hover:bg-indigo-700',
         variant === 'soft' && 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100',
-        variant === 'ghost' && 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
-        variant === 'danger' && 'border border-rose-200 bg-white text-rose-600 hover:bg-rose-50',
+        variant === 'ghost' && 'border border-slate-200 bg-surface text-slate-700 hover:bg-slate-50',
+        variant === 'danger' && 'border border-rose-200 bg-surface text-rose-600 hover:bg-rose-50',
         className,
       )}
     />
@@ -21,7 +21,7 @@ export function Btn({ variant = 'ghost', className, ...p }: ButtonHTMLAttributes
 
 export function Empty({ title, hint, action }: { title: string; hint?: string; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-slate-300 bg-white/60 px-6 py-12 text-center">
+    <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-slate-300 bg-surface/60 px-6 py-12 text-center">
       <div className="text-3xl">🗓️</div>
       <div className="font-semibold text-slate-700">{title}</div>
       {hint && <div className="max-w-xs text-sm text-slate-500">{hint}</div>}
@@ -39,8 +39,8 @@ export const STATUS_STYLE: Record<Status, { dot: string; chip: string; icon: str
 
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={title} className="safe-b max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:max-w-lg sm:rounded-3xl">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center dark:bg-black/60" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-modal="true" aria-label={title} className="safe-b max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl bg-surface p-5 shadow-2xl sm:max-w-lg sm:rounded-3xl">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-semibold">{title}</h2>
           <button aria-label="Закрити" onClick={onClose} className="grid size-9 place-items-center rounded-full text-slate-500 hover:bg-slate-100">✕</button>
@@ -57,4 +57,4 @@ export const Field = ({ label, children }: { label: string; children: ReactNode 
     {children}
   </label>
 );
-export const inputCls = 'h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-base outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100';
+export const inputCls = 'h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-base outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100';

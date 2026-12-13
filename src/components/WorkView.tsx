@@ -63,7 +63,7 @@ export function WorkView({ onOpen, onOpenSettings }: { onOpen: (o: Occurrence) =
       </div>
 
       {trello.cfg.enabled ? (
-        <div className="mb-4 flex items-center justify-between gap-2 rounded-2xl bg-white p-3 text-sm shadow-sm">
+        <div className="mb-4 flex items-center justify-between gap-2 rounded-2xl bg-surface p-3 text-sm shadow-sm">
           <div className="min-w-0">
             <div className="font-medium">Trello · {syncText}</div>
             <div className="truncate text-xs text-slate-500">
@@ -83,7 +83,7 @@ export function WorkView({ onOpen, onOpenSettings }: { onOpen: (o: Occurrence) =
       {boards.length > 0 && (
         <div role="tablist" aria-label="Дошки" className="-mx-1 mb-4 flex gap-1.5 overflow-x-auto px-1 pb-1">
           {[{ id: 'all', name: 'Усі' }, ...boards].map((b) => (
-            <button key={b.id} role="tab" aria-selected={board === b.id} onClick={() => pick(b.id)} className={cx('min-h-9 shrink-0 rounded-full border px-3.5 text-sm', board === b.id ? 'border-indigo-600 bg-indigo-600 font-medium text-white' : 'border-slate-200 bg-white text-slate-600')}>
+            <button key={b.id} role="tab" aria-selected={board === b.id} onClick={() => pick(b.id)} className={cx('min-h-9 shrink-0 rounded-full border px-3.5 text-sm', board === b.id ? 'border-indigo-600 bg-indigo-600 font-medium text-white' : 'border-slate-200 bg-surface text-slate-600')}>
               {b.name}
             </button>
           ))}
@@ -96,7 +96,7 @@ export function WorkView({ onOpen, onOpenSettings }: { onOpen: (o: Occurrence) =
           { l: 'Прострочено', v: String(overdue.length), warn: overdue.length > 0 },
           { l: week.rate === null ? 'Тиждень' : 'Тиждень, виконано', v: week.rate === null ? '—' : `${Math.round(week.rate * 100)}%` },
         ].map((s) => (
-          <div key={s.l} className="rounded-2xl bg-white p-3 text-center shadow-sm">
+          <div key={s.l} className="rounded-2xl bg-surface p-3 text-center shadow-sm">
             <div className={`text-xl font-bold ${s.warn ? 'text-rose-600' : ''}`}>{s.v}</div>
             <div className="text-xs text-slate-500">{s.l}</div>
           </div>
@@ -125,7 +125,7 @@ export function WorkView({ onOpen, onOpenSettings }: { onOpen: (o: Occurrence) =
           <h2 className="mb-2 text-sm font-semibold text-slate-600">Trello без терміну ({undated.length})</h2>
           <div className="flex flex-col gap-2">
             {undated.map((c) => (
-              <div key={c.id} className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2 pl-3 shadow-sm">
+              <div key={c.id} className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-surface p-2 pl-3 shadow-sm">
                 <div className="min-w-0 flex-1 py-1">
                   <div className="truncate font-medium">{c.name}</div>
                   <div className="truncate text-xs text-slate-500">{c.listName ?? 'Trello'}{c.shortUrl && <> · <a href={c.shortUrl} target="_blank" rel="noreferrer" className="text-indigo-600">відкрити ↗</a></>}</div>

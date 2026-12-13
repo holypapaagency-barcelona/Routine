@@ -71,7 +71,7 @@ export function App() {
 
   return (
     <div className="mx-auto flex h-full max-w-[110rem] flex-col md:flex-row">
-      <nav aria-label="Навігація" className="safe-b fixed inset-x-0 bottom-0 z-30 flex border-t border-slate-200 bg-white/95 backdrop-blur md:static md:w-56 md:flex-col md:gap-1 md:border-r md:border-t-0 md:bg-transparent md:p-3 md:pt-6">
+      <nav aria-label="Навігація" className="safe-b fixed inset-x-0 bottom-0 z-30 flex border-t border-slate-200 bg-surface/95 backdrop-blur md:static md:w-56 md:flex-col md:gap-1 md:border-r md:border-t-0 md:bg-transparent md:p-3 md:pt-6">
         <div className="hidden px-3 pb-4 text-xl font-bold text-indigo-600 md:block">Routine VdM</div>
         {TABS.map((t, i) => (
           <button key={t.id} onClick={() => setTab(t.id)} aria-current={tab === t.id} title={`Клавіша ${i + 1}`} className={cx('flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-center text-[11px] leading-tight md:min-h-11 md:flex-none md:flex-row md:justify-start md:gap-3 md:rounded-xl md:px-3 md:text-sm', tab === t.id ? 'font-semibold text-indigo-600 md:bg-indigo-50' : 'text-slate-500 md:hover:bg-slate-100')}>
@@ -103,9 +103,9 @@ export function App() {
 
       <div className="fixed inset-x-3 top-3 z-[60] flex flex-col gap-2 md:left-auto md:w-96" aria-live="polite">
         {toasts.map((t) => (
-          <div key={t.id} className="flex items-start gap-3 rounded-2xl bg-slate-900 p-3 text-white shadow-xl">
+          <div key={t.id} className="flex items-start gap-3 rounded-2xl bg-slate-900 p-3 text-white shadow-xl dark:bg-slate-200">
             <span className="text-xl">🔔</span>
-            <div className="min-w-0 flex-1"><div className="truncate font-medium">{t.title}</div><div className="text-sm text-slate-300">{t.body}</div></div>
+            <div className="min-w-0 flex-1"><div className="truncate font-medium">{t.title}</div><div className="text-sm text-slate-300 dark:text-slate-700">{t.body}</div></div>
             <button aria-label="Закрити" onClick={() => dismiss(t.id)} className="px-1 text-slate-400">✕</button>
           </div>
         ))}
