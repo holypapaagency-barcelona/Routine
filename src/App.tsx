@@ -20,10 +20,10 @@ import { cx } from './components/ui';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { useSync } from './sync';
 
-type Tab = 'day' | 'week' | 'work' | 'lab' | 'vdm' | 'stats' | 'settings';
+type RoutineSub = 'day' | 'week';
+type Tab = 'routine' | 'work' | 'lab' | 'vdm' | 'stats' | 'settings';
 const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: 'day', label: 'День', icon: '☀️' },
-  { id: 'week', label: 'Тиждень', icon: '🗓️' },
+  { id: 'routine', label: 'Routine', icon: '✅' },
   { id: 'work', label: 'Work', icon: '💼' },
   { id: 'lab', label: 'Laboratory VdM', icon: '🧪' },
   { id: 'vdm', label: 'Val del Mar', icon: '🎨' },
@@ -31,8 +31,14 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'settings', label: 'Ще', icon: '⚙️' },
 ];
 
+const ROUTINE_SUBS: { id: RoutineSub; label: string }[] = [
+  { id: 'day', label: '☀️ День' },
+  { id: 'week', label: '🗓️ Тиждень' },
+];
+
 export function App() {
-  const [tab, setTab] = useState<Tab>('day');
+  const [tab, setTab] = useState<Tab>('routine');
+  const [routineSub, setRoutineSub] = useState<RoutineSub>('day');
   const [date, setDate] = useState<DateStr>(today());
   const [occ, setOcc] = useState<Occurrence | null>(null);
   const [form, setForm] = useState<{ id?: string; category?: string } | null>(null);
@@ -53,7 +59,7 @@ export function App() {
     return () => clearInterval(iv);
   }, []);
 
-  // Desktop shortcuts: 1-8 tabs, N new, T today.
+  // Desktop shortcuts: 1-6 tabs, N new, T today.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
@@ -67,7 +73,7 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [occ, form]);
 
-  const goDay = (d: DateStr) => { setDate(d); setTab('day'); };
+  const goDay = (d: DateStr) => { setDate(d); setRoutineSub('day'); setTab('routine'); };
 
   return (
     <div className="mx-auto flex h-full max-w-[110rem] flex-col md:flex-row">
@@ -87,8 +93,21 @@ export function App() {
           </button>
         )}
         <ErrorBoundary key={tab}>
-        {tab === 'day' && <DayView date={date} setDate={setDate} onOpen={setOcc} onNew={() => setForm({})} />}
-        {tab === 'week' && <WeekView date={date} setDate={setDate} onOpen={setOcc} goDay={goDay} />}
+        {tab === 'routine' && (
+          <>
+            <div role="tablist" aria-label="Routine" className="mx-auto mb-4 flex max-w-2xl gap-1 rounded-xl bg-slate-100 p-1">
+              {ROUTINE_SUBS.map((s) => (
+                <button key={s.id} role="tab" aria-selected={routineSub === s.id} onClick={() => setRoutineSub(s.id)}
+                  className={cx('flex min-h-11 flex-1 items-center justify-center rounded-lg text-sm', routineSub === s.id ? 'bg-surface font-semibold text-indigo-600 shadow-sm' : 'text-slate-500')}>
+                  {s.label}
+                </button>
+              ))}
+            </div>
+            {routineSub === 'day'
+              ? <DayView date={date} setDate={setDate} onOpen={setOcc} onNew={() => setForm({})} />
+              : <WeekView date={date} setDate={setDate} onOpen={setOcc} goDay={goDay} />}
+          </>
+        )}
         {tab === 'work' && <WorkView onOpen={setOcc} onOpenSettings={() => setTab('settings')} />}
         {tab === 'lab' && <LabView />}
         {tab === 'vdm' && <VdmView />}
