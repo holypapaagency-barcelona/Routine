@@ -1,5 +1,5 @@
 import { buildPushPayload, type PushSubscription } from '@block65/webcrypto-web-push';
-import { dueEntries, labMessages, pruneSent, sha256Hex, timerAlarm, toMessage, validEntries, validLab, type Entry, type LabItem, type Message, type TimerState } from './core';
+import { dueEntries, labMessages, pruneSent, sha256Hex, timerAlarm, toMessage, validEntries, validInfusions, validLab, type Entry, type LabInfusion, type LabItem, type Message, type TimerState } from './core';
 
 interface Env {
   STATE: KVNamespace;
@@ -85,10 +85,11 @@ export default {
     if (pathname === '/config') return json(env, req, { publicKey: env.VAPID_PUBLIC });
     if (pathname === '/lab' && req.method === 'PUT') {
       if (!(await notifierAuthorized(env, req))) return json(env, req, { error: 'unauthorized' }, 401);
-      const items = validLab(((await req.json().catch(() => null)) as { items?: unknown } | null)?.items);
+      const body = (await req.json().catch(() => null)) as { items?: unknown; infusions?: unknown } | null;
+      const items = validLab(body?.items);
       if (!items) return json(env, req, { error: 'bad lab' }, 400);
       const { messages, seenNext } = labMessages(items, await get<string[] | null>(env, 'labSeen', null));
-      await Promise.all([put(env, 'lab', { generated: Date.now(), items }), put(env, 'labSeen', seenNext)]);
+      await Promise.all([put(env, 'lab', { generated: Date.now(), items, infusions: validInfusions(body?.infusions) }), put(env, 'labSeen', seenNext)]);
       await broadcast(env, messages);
       return json(env, req, { ok: true, sent: messages.length });
     }
@@ -96,7 +97,7 @@ export default {
 
     const body = req.method === 'GET' || req.method === 'DELETE' ? null : await req.json().catch(() => null) as Record<string, unknown> | null;
 
-    if (pathname === '/lab' && req.method === 'GET') return json(env, req, await get<{ generated: number; items: LabItem[] }>(env, 'lab', { generated: 0, items: [] }));
+    if (pathname === '/lab' && req.method === 'GET') return json(env, req, await get<{ generated: number; items: LabItem[]; infusions?: LabInfusion[] }>(env, 'lab', { generated: 0, items: [] }));
 
     if (pathname === '/subscribe' && req.method === 'POST') {
       const s = body?.subscription as PushSubscription | undefined;

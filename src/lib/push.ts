@@ -5,6 +5,7 @@ import { savedClientId } from './gate';
 import { permission, requestPermission } from './notify';
 import { REMIND_LEAD_MIN, reminderId, reminderText } from './reminders';
 import { occurrencesInRange } from './schedule';
+import type { LabInfusion } from '../lab';
 
 /** Worker address; when set, every alert comes from Routine VdM push and Google Calendar stays silent. */
 export const PUSH_URL = ((import.meta.env.VITE_PUSH_URL as string | undefined) ?? '').trim().replace(/\/$/, '');
@@ -75,7 +76,7 @@ export async function disablePush(): Promise<void> {
 
 export const publishSchedule = (entries: PushEntry[]) => call('PUT', '/schedule', { items: entries }).then(() => undefined);
 /** Сповіщення Laboratory, які notifier.py на макбуку надіслав у Worker (для телефона). */
-export const fetchLab = async (): Promise<{ generated: number; items: { id: string; level: 'critical' | 'warning'; title: string; body: string }[] }> => (await call('GET', '/lab')).json();
+export const fetchLab = async (): Promise<{ generated: number; items: { id: string; level: 'critical' | 'warning'; title: string; body: string }[]; infusions?: LabInfusion[] }> => (await call('GET', '/lab')).json();
 export const sendTestPush = () => call('POST', '/test', {}).then(() => undefined);
 
 /** Running task timer → the Worker rings every 5 min after `endAt` even if the app is closed. */

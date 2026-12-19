@@ -59,6 +59,30 @@ export function LabView() {
         })}
       </div>
 
+      {group === 'batches' && lab.infusions.length > 0 && (
+        <section className="mb-4" aria-label="Настоювання в процесі">
+          <h2 className="mb-2 text-sm font-semibold text-slate-600">⏳ Настоювання в процесі ({lab.infusions.length})</h2>
+          <div className="flex flex-col gap-2">
+            {lab.infusions.map((i) => {
+              const done = Math.min(i.days, Math.max(0, i.days - i.left));
+              const pct = i.days > 0 ? Math.round((done / i.days) * 100) : 100;
+              const late = i.left < 0;
+              return (
+                <div key={i.id} className={cx('rounded-2xl border p-3 shadow-sm', late ? 'border-rose-300 bg-rose-50' : 'border-slate-200 bg-surface')}>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <div className="min-w-0 truncate font-medium">{i.name}</div>
+                    <div className={cx('shrink-0 text-sm font-semibold', late ? 'text-rose-600' : i.left === 0 ? 'text-emerald-700' : 'text-slate-600')}>
+                      {late ? `прострочено на ${-i.left} дн.` : i.left === 0 ? 'готово сьогодні' : `ще ${i.left} дн.`}
+                    </div>
+                  </div>
+                  <div className="my-1.5 h-2 overflow-hidden rounded-full bg-slate-100"><div className={cx('h-full rounded-full', late ? 'bg-rose-500' : 'bg-indigo-500')} style={{ width: `${pct}%` }} /></div>
+                  <div className="text-xs text-slate-500">старт {i.start} · {i.days} дн. · завершення {i.end}</div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
       {lab.status === 'idle' && shown.length === 0 && <p className="mb-4 rounded-2xl bg-emerald-50 p-3 text-sm text-emerald-700">{group === 'stock' ? 'Склад у нормі — сповіщень немає.' : 'Настоювання й зв’язки в нормі — сповіщень немає.'}</p>}
       {list('Критичні', 'text-rose-600', crit)}
       {list('Увага', 'text-amber-600', warn)}

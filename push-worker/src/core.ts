@@ -37,6 +37,14 @@ export function validLab(raw: unknown): LabItem[] | null {
   return ok ? (raw as LabItem[]) : null;
 }
 
+/** Активне настоювання (лише для показу перебігу). `left` днів до завершення, від'ємне — прострочено. */
+export interface LabInfusion { id: number | string; name: string; start: string; days: number; end: string; left: number }
+
+export function validInfusions(raw: unknown): LabInfusion[] {
+  if (!Array.isArray(raw) || raw.length > 200) return [];
+  return raw.filter((i): i is LabInfusion => !!i && (typeof i.id === 'number' || typeof i.id === 'string') && typeof i.name === 'string' && typeof i.start === 'string' && typeof i.end === 'string' && Number.isFinite(i.days) && Number.isFinite(i.left));
+}
+
 /** Максимум окремих push за раз; більше — одне зведене повідомлення. */
 export const LAB_MAX_SINGLE = 3;
 
