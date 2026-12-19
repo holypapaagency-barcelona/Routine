@@ -47,3 +47,32 @@ describe('worker core', () => {
     expect(validEntries('x')).toBeNull();
   });
 });
+
+import { labMessages, validLab, type LabItem } from '../../push-worker/src/core';
+
+describe('Laboratory → push', () => {
+  const it_ = (id: string, level: LabItem['level'] = 'critical'): LabItem => ({ id, level, title: `T ${id}`, body: `B ${id}` });
+  it('шле лише нові критичні; попередження ігнорує', () => {
+    const r = labMessages([it_('a'), it_('b', 'warning'), it_('c')], ['a']);
+    expect(r.messages.map((m) => m.tag)).toEqual(['lab:c']);
+    expect(r.seenNext).toEqual(['a', 'c']);
+  });
+  it('зниклі й повернені спрацьовують знову', () => {
+    const first = labMessages([it_('a')], null);
+    expect(first.messages).toHaveLength(1);
+    const gone = labMessages([], first.seenNext);
+    expect(gone.seenNext).toEqual([]);
+    expect(labMessages([it_('a')], gone.seenNext).messages).toHaveLength(1);
+  });
+  it('понад три нових — одне зведене повідомлення; без змін — тиша', () => {
+    const many = labMessages([it_('1'), it_('2'), it_('3'), it_('4')], []);
+    expect(many.messages).toHaveLength(1);
+    expect(many.messages[0]!.body).toContain('4');
+    expect(labMessages([it_('1')], ['1']).messages).toHaveLength(0);
+  });
+  it('перевіряє форму даних', () => {
+    expect(validLab([it_('a')])).not.toBeNull();
+    expect(validLab([{ id: 'a', level: 'info', title: '', body: '' }])).toBeNull();
+    expect(validLab('x')).toBeNull();
+  });
+});

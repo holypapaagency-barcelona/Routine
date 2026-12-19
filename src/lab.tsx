@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { pushNotice } from './lib/notice';
 import { downloadJson, findFile, uploadJson } from './lib/drive';
+import { fetchLab, pushConfigured } from './lib/push';
 
 const CFG_KEY = 'routine.lab.v1';
 const SEEN_KEY = 'routine.lab.seen';
@@ -28,8 +29,8 @@ interface Api {
   status: LabStatus;
   message?: string;
   lastOk?: number;
-  /** 'drive' = list relayed through Google Drive from the computer running the notifier (phone / Safari). */
-  source: 'local' | 'drive';
+  /** 'cloud' = notifier на макбуку надсилає список у Worker (телефон, найсвіжіше); 'drive' = резерв через Google Drive. */
+  source: 'local' | 'cloud' | 'drive';
   cfg: Cfg;
   /** number of critical notifications (tab badge) */
   critical: number;
@@ -57,14 +58,14 @@ export function LabProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<LabStatus>('loading');
   const [message, setMessage] = useState<string>();
   const [lastOk, setLastOk] = useState<number>();
-  const [source, setSource] = useState<'local' | 'drive'>('local');
+  const [source, setSource] = useState<'local' | 'cloud' | 'drive'>('local');
   const relayId = useRef<string | null | undefined>(undefined);
   const pushed = useRef({ sig: '', at: 0 });
   const seen = useRef<Set<string>>(loadSeen());
   const cfgRef = useRef(cfg); cfgRef.current = cfg;
   const inflight = useRef(false);
 
-  const apply = (list: LabItem[], from: 'local' | 'drive', ts: number) => {
+  const apply = (list: LabItem[], from: 'local' | 'cloud' | 'drive', ts: number) => {
     setItems(list);
     setSource(from);
     setStatus('idle'); setMessage(undefined); setLastOk(ts);
@@ -87,6 +88,17 @@ export function LabProvider({ children }: { children: ReactNode }) {
       relayId.current = await uploadJson(id, relayId.current, RELAY_FILE, { generated: Date.now(), items: list } satisfies Relay);
       pushed.current = { sig, at: Date.now() };
     } catch { /* relay is best-effort */ }
+  };
+
+  /** Телефон: список, який notifier.py сам надсилає у Worker (працює, навіть коли Routine VdM на макбуку закрито). */
+  const pullCloud = async (): Promise<boolean> => {
+    if (!pushConfigured) return false;
+    try {
+      const r = await fetchLab();
+      if (!r.generated) return false;
+      apply(Array.isArray(r.items) ? r.items : [], 'cloud', r.generated);
+      return true;
+    } catch { return false; }
   };
 
   const pullRelay = async (): Promise<boolean> => {
@@ -113,7 +125,7 @@ export function LabProvider({ children }: { children: ReactNode }) {
       void pushRelay(list);
     } catch (e) {
       // Not running / blocked (other device, Safari, browser denied local-network access): fall back to the Drive relay.
-      if (e instanceof TypeError && (await pullRelay())) return;
+      if (e instanceof TypeError && ((await pullCloud()) || (await pullRelay()))) return;
       setStatus(e instanceof TypeError ? 'offline' : 'error');
       setMessage(e instanceof TypeError ? (driveClient() ? 'Даних ще немає: відкрийте Routine VdM у Chrome на комп’ютері, де працює сервер сповіщень' : 'Сервер сповіщень недоступний. Увімкніть синхронізацію Google у «Ще», щоб бачити сповіщення з комп’ютера') : (e as Error).message);
     } finally { inflight.current = false; }

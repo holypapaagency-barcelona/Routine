@@ -27,6 +27,33 @@ export function timerAlarm(t: TimerState | null, now: number): { message: Messag
   };
 }
 
+/** Сповіщення Laboratory VdM (їх надсилає notifier.py з макбука). */
+export interface LabItem { id: string; level: 'critical' | 'warning'; title: string; body: string }
+
+export function validLab(raw: unknown): LabItem[] | null {
+  if (!Array.isArray(raw) || raw.length > 500) return null;
+  const ok = raw.every((i) => i && typeof i.id === 'string' && (i.level === 'critical' || i.level === 'warning') && typeof i.title === 'string' && typeof i.body === 'string');
+  return ok ? (raw as LabItem[]) : null;
+}
+
+/** Максимум окремих push за раз; більше — одне зведене повідомлення. */
+export const LAB_MAX_SINGLE = 3;
+
+/**
+ * Нові критичні (яких не було в попередньому наборі) → повідомлення. `seen` = id критичних з минулого разу;
+ * зниклі й повернені сповіщення спрацьовують знову. Без `seen` (перший запуск) усе вважається новим.
+ */
+export function labMessages(items: LabItem[], seen: readonly string[] | null): { messages: Message[]; seenNext: string[] } {
+  const crit = items.filter((i) => i.level === 'critical');
+  const known = new Set(seen ?? []);
+  const fresh = crit.filter((i) => !known.has(i.id));
+  const messages: Message[] =
+    fresh.length === 0 ? []
+      : fresh.length <= LAB_MAX_SINGLE ? fresh.map((i) => ({ title: `🧪 ${i.title}`, body: i.body, key: '', tag: `lab:${i.id}` }))
+        : [{ title: '🧪 Laboratory VdM: потрібна увага', body: `Нових критичних сповіщень: ${fresh.length} (склад, настоювання, зв'язки)`, key: '', tag: 'lab-summary' }];
+  return { messages, seenNext: crit.map((i) => i.id) };
+}
+
 export async function sha256Hex(text: string): Promise<string> {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');

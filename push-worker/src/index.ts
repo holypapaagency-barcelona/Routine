@@ -1,5 +1,5 @@
 import { buildPushPayload, type PushSubscription } from '@block65/webcrypto-web-push';
-import { dueEntries, pruneSent, sha256Hex, timerAlarm, toMessage, validEntries, type Entry, type Message, type TimerState } from './core';
+import { dueEntries, labMessages, pruneSent, sha256Hex, timerAlarm, toMessage, validEntries, validLab, type Entry, type LabItem, type Message, type TimerState } from './core';
 
 interface Env {
   STATE: KVNamespace;
@@ -7,6 +7,8 @@ interface Env {
   VAPID_PRIVATE: string;
   VAPID_SUBJECT: string;
   ALLOWED_EMAIL_SHA256: string;
+  /** Спільний секрет notifier.py (лише для PUT /lab). */
+  NOTIFIER_SECRET?: string;
   ALLOWED_ORIGINS: string;
 }
 
@@ -33,6 +35,16 @@ async function authorized(env: Env, req: Request): Promise<boolean> {
   const ok = (await sha256Hex(u.email.toLowerCase())) === env.ALLOWED_EMAIL_SHA256.toLowerCase();
   if (ok) okTokens.set(token, Date.now() + 5 * 60_000);
   return ok;
+}
+
+/** Секрет notifier.py: порівняння хешів у сталий час. */
+async function notifierAuthorized(env: Env, req: Request): Promise<boolean> {
+  const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer /, '');
+  if (!token || !env.NOTIFIER_SECRET) return false;
+  const [a, b] = await Promise.all([sha256Hex(token), sha256Hex(env.NOTIFIER_SECRET)]);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ (b.charCodeAt(i) || 0);
+  return diff === 0;
 }
 
 /** Надсилає повідомлення всім підпискам; мертві (404/410) видаляє. */
@@ -71,9 +83,20 @@ export default {
     const { pathname } = new URL(req.url);
     if (pathname === '/health') return json(env, req, { ok: true });
     if (pathname === '/config') return json(env, req, { publicKey: env.VAPID_PUBLIC });
+    if (pathname === '/lab' && req.method === 'PUT') {
+      if (!(await notifierAuthorized(env, req))) return json(env, req, { error: 'unauthorized' }, 401);
+      const items = validLab(((await req.json().catch(() => null)) as { items?: unknown } | null)?.items);
+      if (!items) return json(env, req, { error: 'bad lab' }, 400);
+      const { messages, seenNext } = labMessages(items, await get<string[] | null>(env, 'labSeen', null));
+      await Promise.all([put(env, 'lab', { generated: Date.now(), items }), put(env, 'labSeen', seenNext)]);
+      await broadcast(env, messages);
+      return json(env, req, { ok: true, sent: messages.length });
+    }
     if (!(await authorized(env, req))) return json(env, req, { error: 'unauthorized' }, 401);
 
     const body = req.method === 'GET' || req.method === 'DELETE' ? null : await req.json().catch(() => null) as Record<string, unknown> | null;
+
+    if (pathname === '/lab' && req.method === 'GET') return json(env, req, await get<{ generated: number; items: LabItem[] }>(env, 'lab', { generated: 0, items: [] }));
 
     if (pathname === '/subscribe' && req.method === 'POST') {
       const s = body?.subscription as PushSubscription | undefined;

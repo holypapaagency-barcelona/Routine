@@ -11,9 +11,11 @@ Cloudflare Worker: приймає від застосунку розклад н�
 | POST | `/unsubscribe` | `{endpoint}` |
 | PUT | `/schedule` | `{items:[{id,at,title,body,key,tag}]}` — замінити розклад |
 | PUT / DELETE | `/timer` | `{key,title,endAt}` / скасувати таймер (сигнал кожні 5 хв після `endAt`) |
+| PUT | `/lab` | **лише для `notifier.py`**, заголовок `Authorization: Bearer <NOTIFIER_SECRET>` (не Google-токен): `{items:[{id,level,title,body}]}` — зберегти список Laboratory й надіслати push про нові критичні |
+| GET | `/lab` | список Laboratory, який надіслав notifier (для телефона) |
 | POST | `/test` | тестовий push на всі пристрої |
 
-Стан у KV `STATE`: `subs`, `schedule`, `sent`, `timer`. Файли: `src/core.ts` (чиста логіка, тести в `../src/lib/push.test.ts`), `src/index.ts` (HTTP + cron).
+Стан у KV `STATE`: `subs`, `schedule`, `sent`, `timer`, `lab`, `labSeen`. Файли: `src/core.ts` (чиста логіка, тести в `../src/lib/push.test.ts`), `src/index.ts` (HTTP + cron).
 
 ## Розгортання / оновлення
 ```bash
@@ -23,6 +25,7 @@ npx wrangler kv namespace create STATE     # id → wrangler.toml (уже впи
 npm run vapid                              # нова пара ключів (лише якщо міняєте)
 npx wrangler secret put VAPID_PUBLIC
 npx wrangler secret put VAPID_PRIVATE
+npx wrangler secret put NOTIFIER_SECRET        # той самий, що ROUTINE_PUSH_SECRET у ~/.routine-vdm/notifier.env
 npx wrangler secret put ALLOWED_EMAIL_SHA256   # npm run lock -- you@gmail.com у корені
 npx wrangler deploy
 ```
