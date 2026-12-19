@@ -42,7 +42,7 @@ export function App() {
   const phone = usePhone();
   const [routineSubChosen, setRoutineSub] = useState<RoutineSub>('day');
   const routineSub: RoutineSub = phone ? 'day' : routineSubChosen; // на телефоні лише «День»
-  const [workSub, setWorkSub] = useState<WorkSub>('trello');
+  const [workSub, setWorkSub] = useState<WorkSub>('lab');
   const [date, setDate] = useState<DateStr>(today());
   const [occ, setOcc] = useState<Occurrence | null>(null);
   const [form, setForm] = useState<{ id?: string; category?: string; kind?: Kind } | null>(null);
@@ -112,10 +112,10 @@ export function App() {
         {tab === 'work' && (
           <>
             <SubTabs label="Work" value={workSub} onChange={setWorkSub} tabs={[
-              { id: 'trello', label: '📋 Trello' },
               { id: 'lab', label: '🧪 Laboratory VdM', badge: lab.critical },
               { id: 'vdm', label: '🎨 Val del Mar', badge: vdmBadge },
               { id: 'cal', label: '📅 Календар' },
+              { id: 'trello', label: '📋 Trello' },
             ]} />
             {workSub === 'trello' && <WorkView onOpen={setOcc} onOpenSettings={() => setTab('settings')} />}
             {workSub === 'lab' && <LabView />}
