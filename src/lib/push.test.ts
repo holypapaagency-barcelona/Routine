@@ -52,7 +52,14 @@ import { labMessages, validLab, type LabItem } from '../../push-worker/src/core'
 
 describe('Laboratory → push', () => {
   const it_ = (id: string, level: LabItem['level'] = 'critical'): LabItem => ({ id, level, title: `T ${id}`, body: `B ${id}` });
-  it('шле лише нові критичні; попередження ігнорує', () => {
+  it('етапи настоювання (навіть «попередження») теж надсилаються, окремий етап — окремий push', () => {
+    const stage = (s: string): LabItem => ({ id: `infusion:7:${s}`, level: 'warning', title: `Н ${s}`, body: 'b' });
+    const a = labMessages([stage('half')], []);
+    expect(a.messages.map((m) => m.tag)).toEqual(['lab:infusion:7:half']);
+    expect(labMessages([stage('half')], a.seenNext).messages).toHaveLength(0);
+    expect(labMessages([stage('tomorrow')], a.seenNext).messages.map((m) => m.tag)).toEqual(['lab:infusion:7:tomorrow']);
+  });
+  it('шле лише нові критичні; звичайні попередження ігнорує', () => {
     const r = labMessages([it_('a'), it_('b', 'warning'), it_('c')], ['a']);
     expect(r.messages.map((m) => m.tag)).toEqual(['lab:c']);
     expect(r.seenNext).toEqual(['a', 'c']);

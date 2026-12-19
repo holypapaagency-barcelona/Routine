@@ -77,9 +77,10 @@ export function LabProvider({ children }: { children: ReactNode }) {
     const { fresh, seenNext } = pickNew(list, seen.current);
     seen.current = seenNext;
     try { localStorage.setItem(SEEN_KEY, JSON.stringify([...seenNext])); } catch { /* ignore */ }
-    const crit = fresh.filter((i) => i.level === 'critical');
+    // Критичні + етапи настоювань (половина / завтра / сьогодні) — як і push із Worker.
+    const crit = fresh.filter((i) => i.level === 'critical' || i.id.startsWith('infusion:'));
     if (crit.length > 0 && crit.length <= 3) for (const i of crit) pushNotice({ title: `🧪 ${i.title}`, body: i.body });
-    else if (crit.length > 3) pushNotice({ title: '🧪 Лабораторія: потрібна увага', body: `Нових критичних сповіщень: ${crit.length} (склад, настоювання, зв'язки)` });
+    else if (crit.length > 3) pushNotice({ title: '🧪 Лабораторія: потрібна увага', body: `Нових сповіщень: ${crit.length} (склад, настоювання, зв'язки)` });
   };
 
   /** The computer with the notifier shares the list through Drive so the phone can read it. */

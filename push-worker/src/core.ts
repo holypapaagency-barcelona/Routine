@@ -48,18 +48,21 @@ export function validInfusions(raw: unknown): LabInfusion[] {
 /** Максимум окремих push за раз; більше — одне зведене повідомлення. */
 export const LAB_MAX_SINGLE = 3;
 
+/** Що надсилати push: усі критичні + етапи перебігу настоювань (`infusion:*`, зокрема попередження «половина», «завтра», «сьогодні»). */
+export const isPushable = (i: LabItem): boolean => i.level === 'critical' || i.id.startsWith('infusion:');
+
 /**
- * Нові критичні (яких не було в попередньому наборі) → повідомлення. `seen` = id критичних з минулого разу;
- * зниклі й повернені сповіщення спрацьовують знову. Без `seen` (перший запуск) усе вважається новим.
+ * Нові push-сповіщення (яких не було в попередньому наборі) → повідомлення. `seen` = id з минулого разу;
+ * зниклі й повернені сповіщення спрацьовують знову, а новий етап настоювання має нове id. Без `seen` (перший запуск) усе вважається новим.
  */
 export function labMessages(items: LabItem[], seen: readonly string[] | null): { messages: Message[]; seenNext: string[] } {
-  const crit = items.filter((i) => i.level === 'critical');
+  const crit = items.filter(isPushable);
   const known = new Set(seen ?? []);
   const fresh = crit.filter((i) => !known.has(i.id));
   const messages: Message[] =
     fresh.length === 0 ? []
       : fresh.length <= LAB_MAX_SINGLE ? fresh.map((i) => ({ title: `🧪 ${i.title}`, body: i.body, key: '', tag: `lab:${i.id}` }))
-        : [{ title: '🧪 Laboratory VdM: потрібна увага', body: `Нових критичних сповіщень: ${fresh.length} (склад, настоювання, зв'язки)`, key: '', tag: 'lab-summary' }];
+        : [{ title: '🧪 Laboratory VdM: потрібна увага', body: `Нових сповіщень: ${fresh.length} (склад, настоювання, зв'язки)`, key: '', tag: 'lab-summary' }];
   return { messages, seenNext: crit.map((i) => i.id) };
 }
 
