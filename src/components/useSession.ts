@@ -3,8 +3,8 @@ import type { Occurrence } from '../types';
 import { findOcc } from '../lib/schedule';
 import { ringAlarm, unlockAudio } from '../lib/alarm';
 import { systemNotify } from '../lib/notify';
-import { clearTimer, publishTimer } from '../lib/push';
-import { alarmsDue, elapsedSec, loadTimer, saveTimer, startTimer, type TimerState } from '../lib/timer';
+import { clearTimer, fetchTimer, publishTimer, remoteTimerOn } from '../lib/push';
+import { alarmsDue, elapsedSec, fromRemote, loadTimer, saveTimer, startTimer, type TimerState } from '../lib/timer';
 import { useStore } from '../store';
 
 /** The one running task timer: start, ring every 5 min after the planned time, finish → time is saved. */
@@ -18,6 +18,13 @@ export function useSession(onPrompt: (o: Occurrence) => void) {
   dataRef.current = data;
 
   const update = (t: TimerState | null) => { timerRef.current = t; saveTimer(t); setTimer(t); };
+
+  /** Публікує таймер у Worker (його бачать і можуть зупинити інші пристрої); успіх → `synced`. */
+  const publish = useCallback(async (t: TimerState) => {
+    const ok = await publishTimer(t.key, t.title, t.startedAt, t.durationMin > 0 ? t.startedAt + t.durationMin * 60_000 : null);
+    const cur = timerRef.current;
+    if (ok && cur && cur.key === t.key && cur.startedAt === t.startedAt && !cur.synced) update({ ...cur, synced: true });
+  }, []);
 
   const stop = useCallback(() => {
     const t = timerRef.current;
@@ -34,8 +41,7 @@ export function useSession(onPrompt: (o: Occurrence) => void) {
     if (cur?.key === o.key) return;
     const t = startTimer(o.key, o.item.title, o.durationMin, Date.now());
     update(t);
-    if (o.durationMin > 0) void publishTimer(t.key, t.title, t.startedAt + o.durationMin * 60_000);
-    else void clearTimer();
+    void publish(t);
   }, [finish]);
 
   /** «Завершити» for a task: the running timer if it is this task, otherwise just mark it done. */
@@ -63,6 +69,31 @@ export function useSession(onPrompt: (o: Occurrence) => void) {
     document.addEventListener('visibilitychange', tick);
     return () => { clearInterval(iv); document.removeEventListener('visibilitychange', tick); };
   }, [timer?.key, timer?.startedAt]);
+
+  // Пульт: дивимось, що таймер зараз у Worker. Чужий таймер показуємо тут; скасований з іншого пристрою (де час уже записано) тихо знімаємо.
+  useEffect(() => {
+    if (!remoteTimerOn()) return;
+    let stopped = false;
+    const sync = async () => {
+      if (document.visibilityState !== 'visible') return;
+      const r = await fetchTimer();
+      if (stopped || r === undefined) return;
+      const cur = timerRef.current;
+      if (r) {
+        if (cur && cur.key === r.key && cur.startedAt === r.startedAt) { if (!cur.synced) update({ ...cur, synced: true }); return; }
+        const adopted = fromRemote(r, Date.now());
+        if (adopted) update(adopted); // той самий таймер, запущений на іншому пристрої (старий там уже закрито й записано)
+      } else if (cur) {
+        if (cur.synced) update(null); // його зупинили деінде
+        else void publish(cur); // запущений офлайн: Worker ще не знає
+      }
+    };
+    void sync();
+    const iv = setInterval(() => void sync(), 15_000);
+    document.addEventListener('visibilitychange', sync);
+    window.addEventListener('online', sync);
+    return () => { stopped = true; clearInterval(iv); document.removeEventListener('visibilitychange', sync); window.removeEventListener('online', sync); };
+  }, [publish]);
 
   // Keep the screen awake while timing so the signal can sound on a phone.
   useEffect(() => {

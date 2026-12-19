@@ -92,9 +92,11 @@ export const CATEGORIES: { id: string; label: string; color: string }[] = [
   { id: 'health', label: 'Здоров’я', color: '#10b981' },
   { id: 'work', label: 'Робота', color: '#4f46e5' },
   { id: 'study', label: 'Навчання', color: '#f59e0b' },
+  { id: 'growth', label: 'Розвиток', color: '#8b5cf6' },
   { id: 'home', label: 'Дім', color: '#0ea5e9' },
   { id: 'personal', label: 'Особисте', color: '#ec4899' },
-  { id: 'birthday', label: 'Дні народження', color: '#f43f5e' },
 ];
+/** Не обирається у формі, але потрібна для днів народження, що імпортуються з Google Календаря. */
+const HIDDEN_CATEGORIES = [{ id: 'birthday', label: 'Дні народження', color: '#f43f5e' }];
 export const categoryOf = (id: string) =>
-  CATEGORIES.find((c) => c.id === id) ?? { id, label: id, color: '#64748b' };
+  [...CATEGORIES, ...HIDDEN_CATEGORIES].find((c) => c.id === id) ?? { id, label: id, color: '#64748b' };

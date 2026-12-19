@@ -1,5 +1,5 @@
 import type { DateStr, Item, Occurrence, Override, TimeStr } from '../types';
-import { CATEGORIES } from '../types';
+import { categoryOf } from '../types';
 import { addDays, minToTime, nowTime, parseDate, timeToMin, toDateStr } from './date';
 import { DriveError, gapi } from './drive';
 import { sha256Hex } from './gate';
@@ -56,7 +56,7 @@ async function buildDesired(items: Item[], overrides: Record<string, Override>, 
       id,
       status: 'confirmed' as const,
       summary: `${PREFIX[o.status]}${o.item.title}`,
-      description: `Routine VdM · ${CATEGORIES.find((c) => c.id === o.item.category)?.label ?? o.item.category}${link ? `\n▶ Почати / Завершити: ${link}` : ''}`,
+      description: `Routine VdM · ${categoryOf(o.item.category).label}${link ? `\n▶ Почати / Завершити: ${link}` : ''}`,
       ...(link ? { source: { title: 'Routine VdM', url: link } } : {}),
       start: timed ? dt(o.date, timeToMin(o.time!), tz) : { date: o.date },
       end: timed ? dt(o.date, timeToMin(o.time!) + Math.max(o.durationMin, 15), tz) : { date: addDays(o.date, 1) },

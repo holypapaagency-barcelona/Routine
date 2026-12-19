@@ -1,6 +1,7 @@
 /** Чиста логіка розкладу push (без Cloudflare-типів — тестується у Vitest). */
 export interface Entry { id: string; at: number; title: string; body: string; key: string; tag: string }
-export interface TimerState { key: string; title: string; endAt: number; /** скільки сигналів уже надіслано */ n: number }
+/** Спільний таймер справи: `endAt: null` = секундомір (без сигналів). `startedAt` потрібен іншим пристроям, щоб показати той самий відлік. */
+export interface TimerState { key: string; title: string; startedAt?: number; endAt: number | null; /** скільки сигналів уже надіслано */ n: number }
 export interface Message { title: string; body: string; key: string; tag: string; ring?: boolean }
 
 /** Запізнілі більш ніж на стільки push не надсилаємо. */
@@ -18,7 +19,7 @@ export const toMessage = (e: Entry): Message => ({ title: e.title, body: e.body,
 
 /** Сигнал таймера: один на момент завершення, далі кожні 5 хв, поки таймер не скасовано. Пропущені сигнали зливаються в один. */
 export function timerAlarm(t: TimerState | null, now: number): { message: Message; next: TimerState } | null {
-  if (!t) return null;
+  if (!t || t.endAt === null) return null;
   const due = now < t.endAt ? 0 : Math.floor((now - t.endAt) / ALARM_EVERY_MS) + 1;
   if (due <= t.n) return null;
   return {

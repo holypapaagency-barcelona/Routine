@@ -117,11 +117,13 @@ export default {
       return json(env, req, { ok: true, count: items.length });
     }
     if (pathname === '/timer' && req.method === 'PUT') {
-      const endAt = Number(body?.endAt);
-      if (typeof body?.key !== 'string' || typeof body.title !== 'string' || !Number.isFinite(endAt)) return json(env, req, { error: 'bad timer' }, 400);
-      await put(env, 'timer', { key: body.key, title: body.title, endAt, n: 0 } satisfies TimerState);
+      const endAt = body?.endAt === null || body?.endAt === undefined ? null : Number(body.endAt);
+      const startedAt = body?.startedAt === undefined ? undefined : Number(body.startedAt);
+      if (typeof body?.key !== 'string' || typeof body.title !== 'string' || (endAt !== null && !Number.isFinite(endAt)) || (startedAt !== undefined && !Number.isFinite(startedAt))) return json(env, req, { error: 'bad timer' }, 400);
+      await put(env, 'timer', { key: body.key, title: body.title, ...(startedAt !== undefined ? { startedAt } : {}), endAt, n: 0 } satisfies TimerState);
       return json(env, req, { ok: true });
     }
+    if (pathname === '/timer' && req.method === 'GET') return json(env, req, await get<TimerState | null>(env, 'timer', null));
     if (pathname === '/timer' && req.method === 'DELETE') {
       await env.STATE.delete('timer');
       return json(env, req, { ok: true });

@@ -79,7 +79,13 @@ export const fetchLab = async (): Promise<{ generated: number; items: { id: stri
 export const sendTestPush = () => call('POST', '/test', {}).then(() => undefined);
 
 /** Running task timer → the Worker rings every 5 min after `endAt` even if the app is closed. */
-export const publishTimer = (key: string, title: string, endAt: number) => (pushEnabled() ? call('PUT', '/timer', { key, title, endAt }).then(() => undefined, () => undefined) : Promise.resolve());
-export const clearTimer = () => (pushEnabled() ? call('DELETE', '/timer').then(() => undefined, () => undefined) : Promise.resolve());
+/** Спільний таймер між пристроями (макбук ↔ телефон-пульт) працює, поки є адреса Worker і вхід у Google. */
+export const remoteTimerOn = () => pushConfigured && !!savedClientId();
+/** Повертає true, якщо Worker прийняв таймер. */
+export const publishTimer = (key: string, title: string, startedAt: number, endAt: number | null) => (remoteTimerOn() ? call('PUT', '/timer', { key, title, startedAt, endAt }).then(() => true, () => false) : Promise.resolve(false));
+export const clearTimer = () => (remoteTimerOn() ? call('DELETE', '/timer').then(() => undefined, () => undefined) : Promise.resolve());
+export interface RemoteTimer { key: string; title: string; startedAt?: number; endAt: number | null }
+/** undefined = не вдалося дізнатися (офлайн), null = таймера немає. */
+export const fetchTimer = async (): Promise<RemoteTimer | null | undefined> => { if (!remoteTimerOn()) return undefined; try { return (await (await call('GET', '/timer')).json()) as RemoteTimer | null; } catch { return undefined; } };
 
 export const pushPermission = () => permission();

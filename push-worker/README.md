@@ -10,7 +10,7 @@ Cloudflare Worker: приймає від застосунку розклад н�
 | POST | `/subscribe` | `{subscription}` — додати пристрій |
 | POST | `/unsubscribe` | `{endpoint}` |
 | PUT | `/schedule` | `{items:[{id,at,title,body,key,tag}]}` — замінити розклад |
-| PUT / DELETE | `/timer` | `{key,title,endAt}` / скасувати таймер (сигнал кожні 5 хв після `endAt`) |
+| GET / PUT / DELETE | `/timer` | спільний таймер: `{key,title,startedAt,endAt\|null}` / скасувати (сигнал кожні 5 хв після `endAt`; `null` = секундомір). GET — щоб інший пристрій показав і міг зупинити той самий таймер |
 | PUT | `/lab` | **лише для `notifier.py`**, заголовок `Authorization: Bearer <NOTIFIER_SECRET>` (не Google-токен): `{items:[{id,level,title,body}]}` — зберегти список Laboratory й надіслати push про нові критичні |
 | GET | `/lab` | список Laboratory, який надіслав notifier (для телефона) |
 | POST | `/test` | тестовий push на всі пристрої |

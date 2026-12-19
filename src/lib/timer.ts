@@ -11,6 +11,16 @@ export interface TimerState {
   durationMin: number;
   /** How many alarms were already rung. */
   alarms: number;
+  /** Таймер є у Worker (його бачать інші пристрої); лише такий можна прибрати, коли Worker його скасував. */
+  synced?: boolean;
+}
+
+/** Таймер з Worker → локальний стан (сигнали, що вже мали пролунати, не дзвенять повторно на цьому пристрої). */
+export function fromRemote(r: { key: string; title: string; startedAt?: number; endAt: number | null }, now: number): TimerState | null {
+  if (typeof r.startedAt !== 'number') return null;
+  const durationMin = r.endAt === null ? 0 : Math.max(0, Math.round((r.endAt - r.startedAt) / 60_000));
+  const t: TimerState = { key: r.key, title: r.title, startedAt: r.startedAt, durationMin, alarms: 0, synced: true };
+  return { ...t, alarms: alarmsDue(t, now) };
 }
 
 export const startTimer = (key: string, title: string, durationMin: number, now: number): TimerState => ({ key, title, startedAt: now, durationMin, alarms: 0 });

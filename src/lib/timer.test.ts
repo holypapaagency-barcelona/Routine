@@ -35,3 +35,22 @@ describe('timer', () => {
     expect(s.categories[0]).toEqual({ category: 'study', min: 25 });
   });
 });
+
+import { fromRemote } from './timer';
+import { timerAlarm } from '../../push-worker/src/core';
+
+describe('спільний таймер (пульт)', () => {
+  it('відновлює таймер з Worker і не дзвенить повторно за сигнали, що вже були', () => {
+    const t = fromRemote({ key: 'a|2026-01-01', title: 'T', startedAt: 0, endAt: 10 * 60_000 }, 22 * 60_000);
+    expect(t).toMatchObject({ durationMin: 10, synced: true, startedAt: 0 });
+    expect(t!.alarms).toBe(alarmsDue(t!, 22 * 60_000));
+    expect(t!.alarms).toBe(3);
+  });
+  it('секундомір (endAt: null) без сигналів; без startedAt — не підхоплюємо', () => {
+    expect(fromRemote({ key: 'k', title: 'T', startedAt: 5, endAt: null }, 99_999_999)).toMatchObject({ durationMin: 0, alarms: 0 });
+    expect(fromRemote({ key: 'k', title: 'T', endAt: 1 }, 0)).toBeNull();
+  });
+  it('Worker не шле сигналів для секундоміра', () => {
+    expect(timerAlarm({ key: 'k', title: 'T', startedAt: 0, endAt: null, n: 0 }, 1e12)).toBeNull();
+  });
+});
