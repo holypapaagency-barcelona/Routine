@@ -124,9 +124,15 @@ export const sendTestPush = () => call('POST', '/test', {}).then(() => undefined
 export const remoteTimerOn = () => pushConfigured && !!savedClientId();
 /** Повертає true, якщо Worker прийняв таймер. */
 export const publishTimer = (key: string, title: string, startedAt: number, endAt: number | null) => (remoteTimerOn() ? call('PUT', '/timer', { key, title, startedAt, endAt }).then(() => true, () => false) : Promise.resolve(false));
-export const clearTimer = () => (remoteTimerOn() ? call('DELETE', '/timer').then(() => undefined, () => undefined) : Promise.resolve());
+export const clearTimer = (key: string) => (remoteTimerOn() ? call('DELETE', `/timer?key=${encodeURIComponent(key)}`).then(() => undefined, () => undefined) : Promise.resolve());
 export interface RemoteTimer { key: string; title: string; startedAt?: number; endAt: number | null }
-/** undefined = не вдалося дізнатися (офлайн), null = таймера немає. */
-export const fetchTimer = async (): Promise<RemoteTimer | null | undefined> => { if (!remoteTimerOn()) return undefined; try { return (await (await call('GET', '/timer')).json()) as RemoteTimer | null; } catch { return undefined; } };
+/** Усі запущені таймери з Worker; undefined = не вдалося дізнатися (офлайн). Старий формат (один обʼєкт) теж розуміємо. */
+export const fetchTimers = async (): Promise<RemoteTimer[] | undefined> => {
+  if (!remoteTimerOn()) return undefined;
+  try {
+    const r = (await (await call('GET', '/timer')).json()) as RemoteTimer[] | RemoteTimer | null;
+    return Array.isArray(r) ? r : r ? [r] : [];
+  } catch { return undefined; }
+};
 
 export const pushPermission = () => permission();

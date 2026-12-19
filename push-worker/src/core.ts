@@ -37,7 +37,7 @@ export function timerAlarm(t: TimerState | null, now: number): { message: Messag
   const due = now < t.endAt ? 0 : Math.floor((now - t.endAt) / ALARM_EVERY_MS) + 1;
   if (due <= t.n) return null;
   return {
-    message: { title: `⏰ Час вийшов: ${t.title}`, body: due === 1 ? 'Натисніть, щоб завершити.' : `Сигнал кожні 5 хв, поки не завершите (+${(due - 1) * 5} хв).`, key: t.key, tag: 'timer-alarm', ring: true },
+    message: { title: `⏰ Час вийшов: ${t.title}`, body: due === 1 ? 'Натисніть, щоб завершити.' : `Сигнал кожні 5 хв, поки не завершите (+${(due - 1) * 5} хв).`, key: t.key, tag: `timer-alarm:${t.key}`, ring: true },
     next: { ...t, n: due },
   };
 }
@@ -78,6 +78,27 @@ export function labMessages(items: LabItem[], seen: readonly string[] | null): {
       : fresh.length <= LAB_MAX_SINGLE ? fresh.map((i) => ({ title: `🧪 ${i.title}`, body: i.body, key: '', tag: `lab:${i.id}` }))
         : [{ title: '🧪 Laboratory VdM: потрібна увага', body: `Нових сповіщень: ${fresh.length} (склад, настоювання, зв'язки)`, key: '', tag: 'lab-summary' }];
   return { messages, seenNext: crit.map((i) => i.id) };
+}
+
+/** Скільки таймерів може йти одночасно (запобіжник від сміття). */
+export const MAX_TIMERS = 20;
+
+/** Додає або оновлює таймер за ключем; старі витісняються понад MAX_TIMERS. */
+export const upsertTimer = (list: readonly TimerState[], t: TimerState): TimerState[] =>
+  [...list.filter((x) => x.key !== t.key), t].slice(-MAX_TIMERS);
+
+/** Прибирає таймер за ключем; без ключа — усі. */
+export const removeTimer = (list: readonly TimerState[], key?: string): TimerState[] => (key ? list.filter((x) => x.key !== key) : []);
+
+/** Сигнали всіх таймерів одразу: повідомлення й оновлені лічильники (за ключем). */
+export function timersTick(list: readonly TimerState[], now: number): { messages: Message[]; updates: Record<string, TimerState> } {
+  const messages: Message[] = [];
+  const updates: Record<string, TimerState> = {};
+  for (const t of list) {
+    const a = timerAlarm(t, now);
+    if (a) { messages.push(a.message); updates[t.key] = a.next; }
+  }
+  return { messages, updates };
 }
 
 export async function sha256Hex(text: string): Promise<string> {

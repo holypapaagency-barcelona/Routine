@@ -1,5 +1,5 @@
 import { buildPushPayload, type PushSubscription } from '@block65/webcrypto-web-push';
-import { dueEntries, validPrefs, wantsMessage, labMessages, pruneSent, sha256Hex, timerAlarm, toMessage, validEntries, validInfusions, validLab, type Entry, type LabInfusion, type LabItem, type Message, type TimerState } from './core';
+import { dueEntries, validPrefs, wantsMessage, labMessages, pruneSent, sha256Hex, removeTimer, timersTick, toMessage, upsertTimer, validEntries, validInfusions, validLab, type Entry, type LabInfusion, type LabItem, type Message, type TimerState } from './core';
 
 /** Збережена підписка + тип пристрою. */
 type Sub = PushSubscription & { device?: string };
@@ -68,15 +68,25 @@ async function broadcast(env: Env, messages: Message[]): Promise<void> {
   if (dead.size) await put(env, 'subs', subs.filter((s) => !dead.has(s.endpoint)));
 }
 
+/** Усі запущені таймери (їх може бути кілька). Старий єдиний `timer` читаємо як список із одного. */
+async function getTimers(env: Env): Promise<TimerState[]> {
+  const list = await get<TimerState[] | null>(env, 'timers', null);
+  if (list) return list;
+  const legacy = await get<TimerState | null>(env, 'timer', null);
+  return legacy ? [legacy] : [];
+}
+const putTimers = (env: Env, list: TimerState[]) => put(env, 'timers', list);
+
 async function tick(env: Env): Promise<void> {
   const now = Date.now();
-  const [schedule, sent, timer] = await Promise.all([get<Entry[]>(env, 'schedule', []), get<Record<string, number>>(env, 'sent', {}), get<TimerState | null>(env, 'timer', null)]);
+  const [schedule, sent, timers] = await Promise.all([get<Entry[]>(env, 'schedule', []), get<Record<string, number>>(env, 'sent', {}), getTimers(env)]);
   const due = dueEntries(schedule, sent, now);
-  const alarm = timerAlarm(timer, now);
-  if (!due.length && !alarm) return;
-  await broadcast(env, [...due.map(toMessage), ...(alarm ? [alarm.message] : [])]);
+  const alarms = timersTick(timers, now);
+  if (!due.length && !alarms.messages.length) return;
+  await broadcast(env, [...due.map(toMessage), ...alarms.messages]);
   if (due.length) await put(env, 'sent', { ...pruneSent(sent, now), ...Object.fromEntries(due.map((e) => [e.id, now])) });
-  if (alarm) await put(env, 'timer', alarm.next);
+  // Перечитуємо перед записом: таймер, зупинений за цей час, не повинен воскреснути.
+  if (alarms.messages.length) await putTimers(env, (await getTimers(env)).map((t) => alarms.updates[t.key] ?? t));
 }
 
 export default {
@@ -133,11 +143,13 @@ export default {
       const endAt = body?.endAt === null || body?.endAt === undefined ? null : Number(body.endAt);
       const startedAt = body?.startedAt === undefined ? undefined : Number(body.startedAt);
       if (typeof body?.key !== 'string' || typeof body.title !== 'string' || (endAt !== null && !Number.isFinite(endAt)) || (startedAt !== undefined && !Number.isFinite(startedAt))) return json(env, req, { error: 'bad timer' }, 400);
-      await put(env, 'timer', { key: body.key, title: body.title, ...(startedAt !== undefined ? { startedAt } : {}), endAt, n: 0 } satisfies TimerState);
+      await putTimers(env, upsertTimer(await getTimers(env), { key: body.key, title: body.title, ...(startedAt !== undefined ? { startedAt } : {}), endAt, n: 0 }));
+      await env.STATE.delete('timer');
       return json(env, req, { ok: true });
     }
-    if (pathname === '/timer' && req.method === 'GET') return json(env, req, await get<TimerState | null>(env, 'timer', null));
+    if (pathname === '/timer' && req.method === 'GET') return json(env, req, await getTimers(env));
     if (pathname === '/timer' && req.method === 'DELETE') {
+      await putTimers(env, removeTimer(await getTimers(env), new URL(req.url).searchParams.get('key') ?? undefined));
       await env.STATE.delete('timer');
       return json(env, req, { ok: true });
     }

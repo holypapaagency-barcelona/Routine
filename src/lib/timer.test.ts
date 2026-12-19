@@ -69,3 +69,24 @@ describe('продовження справи', () => {
     expect(remainingPlanMin(0, 100)).toBe(0);
   });
 });
+
+import { loadTimers, saveTimers, withTimer, withoutTimer } from './timer';
+describe('кілька таймерів: сховище', () => {
+  const store: Record<string, string> = {};
+  const ls = { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } };
+  it('зберігає список і переносить старий єдиний таймер', () => {
+    (globalThis as { localStorage?: unknown }).localStorage = ls;
+    store['routine.timer.v1'] = JSON.stringify({ key: 'a|2026-01-01', title: 'A', startedAt: 1, durationMin: 5, alarms: 0 });
+    expect(loadTimers().map((t) => t.key)).toEqual(['a|2026-01-01']);
+    saveTimers([startTimer('a|1', 'A', 5, 1), startTimer('b|1', 'B', 0, 2)]);
+    expect(store['routine.timer.v1']).toBeUndefined();
+    expect(loadTimers().map((t) => t.key)).toEqual(['a|1', 'b|1']);
+    saveTimers([]);
+    expect(loadTimers()).toEqual([]);
+  });
+  it('withTimer зберігає порядок запуску й оновлює за ключем', () => {
+    const l = withTimer(withTimer([], startTimer('a', 'A', 5, 1)), startTimer('b', 'B', 5, 2));
+    expect(withTimer(l, { ...l[0]!, alarms: 3 }).map((t) => [t.key, t.alarms])).toEqual([['a', 3], ['b', 0]]);
+    expect(withoutTimer(l, 'a').map((t) => t.key)).toEqual(['b']);
+  });
+});

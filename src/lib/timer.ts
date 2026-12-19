@@ -1,6 +1,5 @@
 /** Task timer: pure math on wall-clock timestamps (survives throttled/backgrounded tabs and reloads). */
 export const ALARM_EVERY_MS = 5 * 60_000;
-const KEY = 'routine.timer.v1';
 
 export interface TimerState {
   /** Occurrence key (`itemId|originDate`). */
@@ -62,13 +61,28 @@ export const fmtSpent = (sec: number) => {
   return m >= 60 ? `${Math.floor(m / 60)} год ${m % 60} хв` : `${m} хв`;
 };
 
-export function loadTimer(): TimerState | null {
+const LEGACY_KEY = 'routine.timer.v1';
+const LIST_KEY = 'routine.timers.v1';
+const validTimer = (t: unknown): t is TimerState => !!t && typeof t === 'object' && typeof (t as TimerState).key === 'string' && typeof (t as TimerState).startedAt === 'number';
+
+/** Запущені таймери (їх може бути кілька). Старий формат з одним таймером підхоплюється й переноситься. */
+export function loadTimers(): TimerState[] {
   try {
-    const t = JSON.parse(localStorage.getItem(KEY) ?? 'null') as TimerState | null;
-    return t && typeof t.key === 'string' && typeof t.startedAt === 'number' ? t : null;
-  } catch { return null; }
+    const list = JSON.parse(localStorage.getItem(LIST_KEY) ?? 'null') as unknown;
+    if (Array.isArray(list)) return list.filter(validTimer);
+    const old = JSON.parse(localStorage.getItem(LEGACY_KEY) ?? 'null') as unknown;
+    return validTimer(old) ? [old] : [];
+  } catch { return []; }
 }
 
-export function saveTimer(t: TimerState | null) {
-  try { if (t) localStorage.setItem(KEY, JSON.stringify(t)); else localStorage.removeItem(KEY); } catch { /* ignore */ }
+export function saveTimers(list: readonly TimerState[]) {
+  try {
+    localStorage.removeItem(LEGACY_KEY);
+    if (list.length) localStorage.setItem(LIST_KEY, JSON.stringify(list)); else localStorage.removeItem(LIST_KEY);
+  } catch { /* ignore */ }
 }
+
+/** Додає/оновлює таймер за ключем, зберігаючи порядок запуску. */
+export const withTimer = (list: readonly TimerState[], t: TimerState): TimerState[] =>
+  list.some((x) => x.key === t.key) ? list.map((x) => (x.key === t.key ? t : x)) : [...list, t];
+export const withoutTimer = (list: readonly TimerState[], key: string): TimerState[] => list.filter((x) => x.key !== key);

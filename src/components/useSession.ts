@@ -4,90 +4,97 @@ import { findOcc } from '../lib/schedule';
 import { PICKS_KEY } from '../lib/reminders';
 import { ringAlarm, unlockAudio } from '../lib/alarm';
 import { systemNotify } from '../lib/notify';
-import { clearTimer, fetchTimer, publishTimer, remoteTimerOn } from '../lib/push';
-import { alarmsDue, elapsedSec, fromRemote, loadTimer, saveTimer, startTimer, type TimerState } from '../lib/timer';
+import { clearTimer, fetchTimers, publishTimer, remoteTimerOn } from '../lib/push';
+import { alarmsDue, elapsedSec, fromRemote, loadTimers, saveTimers, startTimer, withTimer, withoutTimer, type TimerState } from '../lib/timer';
 import { useStore } from '../store';
 
-/** The one running task timer: start, ring every 5 min after the planned time, finish → time is saved. */
+/** Запущені таймери справ (можна кілька одночасно): сигнал кожні 5 хв після запланованого часу, «Завершити» зберігає витрачений час. */
 export function useSession(onPrompt: (o: Occurrence) => void, onPicks: () => void) {
   const { data, finish } = useStore();
-  const [timer, setTimer] = useState<TimerState | null>(loadTimer);
+  const [timers, setTimers] = useState<TimerState[]>(loadTimers);
   const [now, setNow] = useState(Date.now());
-  const timerRef = useRef(timer);
-  timerRef.current = timer;
+  const timersRef = useRef(timers);
+  timersRef.current = timers;
   const dataRef = useRef(data);
   dataRef.current = data;
 
-  const update = (t: TimerState | null) => { timerRef.current = t; saveTimer(t); setTimer(t); };
+  const update = (list: TimerState[]) => { timersRef.current = list; saveTimers(list); setTimers(list); };
 
   /** Публікує таймер у Worker (його бачать і можуть зупинити інші пристрої); успіх → `synced`. */
   const publish = useCallback(async (t: TimerState) => {
     const ok = await publishTimer(t.key, t.title, t.startedAt, t.durationMin > 0 ? t.startedAt + t.durationMin * 60_000 : null);
-    const cur = timerRef.current;
-    if (ok && cur && cur.key === t.key && cur.startedAt === t.startedAt && !cur.synced) update({ ...cur, synced: true });
+    const cur = timersRef.current.find((x) => x.key === t.key);
+    if (ok && cur && cur.startedAt === t.startedAt && !cur.synced) update(withTimer(timersRef.current, { ...cur, synced: true }));
   }, []);
 
-  const stop = useCallback(() => {
-    const t = timerRef.current;
+  /** Зупиняє таймер справи: час записується, таймер зникає тут і в інших пристроїв. */
+  const stop = useCallback((key: string) => {
+    const t = timersRef.current.find((x) => x.key === key);
     if (!t) return;
     finish(t.key, elapsedSec(t, Date.now()));
-    update(null);
-    void clearTimer();
+    update(withoutTimer(timersRef.current, key));
+    void clearTimer(key);
   }, [finish]);
 
+  /** Запускає таймер справи; інші запущені таймери продовжують іти. */
   const start = useCallback((o: Occurrence) => {
     unlockAudio();
-    const cur = timerRef.current;
-    if (cur && cur.key !== o.key) finish(cur.key, elapsedSec(cur, Date.now())); // a new task closes the previous one
-    if (cur?.key === o.key) return;
+    if (timersRef.current.some((x) => x.key === o.key)) return;
     const t = startTimer(o.key, o.item.title, o.durationMin, Date.now());
-    update(t);
+    update(withTimer(timersRef.current, t));
     void publish(t);
-  }, [finish]);
+  }, [publish]);
 
-  /** «Завершити» for a task: the running timer if it is this task, otherwise just mark it done. */
+  /** «Завершити» для справи: якщо її таймер іде — зупиняє його, інакше просто позначає виконаною. */
   const complete = useCallback((key: string) => {
-    if (timerRef.current?.key === key) stop(); else finish(key, 0);
+    if (timersRef.current.some((x) => x.key === key)) stop(key); else finish(key, 0);
   }, [stop, finish]);
 
-  // Tick + alarms (wall-clock based, so catching up after the tab slept rings once, not N times).
+  // Тік і сигнали (за годинником, тож після сну вкладки пролунає один сигнал, а не N). Один інтервал на всі таймери.
+  const running = timers.length > 0;
   useEffect(() => {
-    if (!timer) return;
+    if (!running) return;
     const tick = () => {
-      const t = timerRef.current;
-      if (!t) return;
       const n = Date.now();
       setNow(n);
-      const due = alarmsDue(t, n);
-      if (due > t.alarms) {
-        update({ ...t, alarms: due });
+      let list = timersRef.current;
+      for (const t of list) {
+        const due = alarmsDue(t, n);
+        if (due <= t.alarms) continue;
+        list = withTimer(list, { ...t, alarms: due });
         ringAlarm();
-        void systemNotify(`⏰ Час вийшов: ${t.title}`, due === 1 ? 'Заплановано завершено. Натисніть «Завершити».' : `Сигнал кожні 5 хв, поки не завершите (+${(due - 1) * 5} хв).`, 'timer-alarm', { key: t.key, ring: true, actions: [{ action: 'finish', title: 'Завершити' }] });
+        void systemNotify(`⏰ Час вийшов: ${t.title}`, due === 1 ? 'Заплановано завершено. Натисніть «Завершити».' : `Сигнал кожні 5 хв, поки не завершите (+${(due - 1) * 5} хв).`, `timer-alarm:${t.key}`, { key: t.key, ring: true, actions: [{ action: 'finish', title: 'Завершити' }] });
       }
+      if (list !== timersRef.current) update(list);
     };
     tick();
     const iv = setInterval(tick, 1000);
     document.addEventListener('visibilitychange', tick);
     return () => { clearInterval(iv); document.removeEventListener('visibilitychange', tick); };
-  }, [timer?.key, timer?.startedAt]);
+  }, [running]);
 
-  // Пульт: дивимось, що таймер зараз у Worker. Чужий таймер показуємо тут; скасований з іншого пристрою (де час уже записано) тихо знімаємо.
+  // Пульт: звіряємо з Worker. Чужі таймери показуємо тут; зупинені деінде (там час уже записано) тихо знімаємо.
   useEffect(() => {
     if (!remoteTimerOn()) return;
     let stopped = false;
     const sync = async () => {
       if (document.visibilityState !== 'visible') return;
-      const r = await fetchTimer();
-      if (stopped || r === undefined) return;
-      const cur = timerRef.current;
-      if (r) {
-        if (cur && cur.key === r.key && cur.startedAt === r.startedAt) { if (!cur.synced) update({ ...cur, synced: true }); return; }
+      const remote = await fetchTimers();
+      if (stopped || remote === undefined) return;
+      let list = timersRef.current;
+      for (const r of remote) {
+        const cur = list.find((x) => x.key === r.key);
+        if (cur && cur.startedAt === r.startedAt) { if (!cur.synced) list = withTimer(list, { ...cur, synced: true }); continue; }
         const adopted = fromRemote(r, Date.now());
-        if (adopted) update(adopted); // той самий таймер, запущений на іншому пристрої (старий там уже закрито й записано)
-      } else if (cur) {
-        if (cur.synced) update(null); // його зупинили деінде
+        if (adopted) list = withTimer(list, adopted);
+      }
+      const remoteKeys = new Set(remote.map((r) => r.key));
+      for (const cur of list) {
+        if (remoteKeys.has(cur.key)) continue;
+        if (cur.synced) list = withoutTimer(list, cur.key); // зупинений на іншому пристрої
         else void publish(cur); // запущений офлайн: Worker ще не знає
       }
+      if (list !== timersRef.current) update(list);
     };
     void sync();
     const iv = setInterval(() => void sync(), 15_000);
@@ -98,13 +105,13 @@ export function useSession(onPrompt: (o: Occurrence) => void, onPicks: () => voi
 
   // Keep the screen awake while timing so the signal can sound on a phone.
   useEffect(() => {
-    if (!timer) return;
+    if (!running) return;
     let lock: WakeLockSentinel | undefined;
     const acquire = () => { if (document.visibilityState === 'visible') navigator.wakeLock?.request('screen').then((l) => { lock = l; }).catch(() => undefined); };
     acquire();
     document.addEventListener('visibilitychange', acquire);
     return () => { document.removeEventListener('visibilitychange', acquire); void lock?.release().catch(() => undefined); };
-  }, [timer?.key]);
+  }, [running]);
 
   // Taps on notification buttons (running app: message; closed app: ?act=&key= in the URL).
   useEffect(() => {
@@ -128,5 +135,5 @@ export function useSession(onPrompt: (o: Occurrence) => void, onPicks: () => voi
     return () => navigator.serviceWorker?.removeEventListener('message', onMsg);
   }, [start, complete, onPrompt, onPicks]);
 
-  return { timer, now, start, stop, complete };
+  return { timers, now, start, stop, complete };
 }

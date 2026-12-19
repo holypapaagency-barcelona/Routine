@@ -17,20 +17,26 @@ export function ReminderDialog({ occ, running, onStart, onFinish, onClose }: { o
   );
 }
 
-/** Persistent bar with the countdown; turns red and keeps ringing every 5 min once the time is up. */
-export function TimerBar({ timer, now, onFinish }: { timer: TimerState; now: number; onFinish: () => void }) {
-  const rem = remainingSec(timer, now);
-  const over = rem !== null && rem <= 0;
+/** Панель запущених таймерів (їх може бути кілька): відлік кожного, червоніє й сигналить кожні 5 хв після часу, «Завершити» окремо. */
+export function TimerBars({ timers, now, onFinish }: { timers: readonly TimerState[]; now: number; onFinish: (key: string) => void }) {
   return (
-    <div className={cx('fixed inset-x-2 bottom-[4.5rem] z-40 flex items-center gap-3 rounded-2xl p-3 text-white shadow-xl md:bottom-4 md:left-auto md:right-4 md:w-96', over ? 'animate-pulse bg-rose-600' : 'bg-indigo-700')}>
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-sm font-medium">{over ? '⏰ Час вийшов · ' : ''}{timer.title}</div>
-        <div className="text-3xl font-bold tabular-nums leading-tight">
-          {rem === null ? fmtClock(elapsedSec(timer, now)) : `${over ? '+' : ''}${fmtClock(rem)}`}
-        </div>
-        {rem === null && <div className="text-xs text-indigo-200">секундомір</div>}
-      </div>
-      <button onClick={onFinish} className="min-h-12 rounded-xl bg-white px-4 font-semibold text-slate-900 active:scale-95">Завершити</button>
+    <div className="fixed inset-x-2 bottom-[4.5rem] z-40 flex max-h-[45vh] flex-col gap-2 overflow-y-auto md:bottom-4 md:left-auto md:right-4 md:w-96" aria-live="off">
+      {timers.map((timer) => {
+        const rem = remainingSec(timer, now);
+        const over = rem !== null && rem <= 0;
+        return (
+          <div key={timer.key} className={cx('flex items-center gap-3 rounded-2xl p-3 text-white shadow-xl', over ? 'animate-pulse bg-rose-600' : 'bg-indigo-700')}>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-medium">{over ? '⏰ Час вийшов · ' : ''}{timer.title}</div>
+              <div className="text-3xl font-bold tabular-nums leading-tight">
+                {rem === null ? fmtClock(elapsedSec(timer, now)) : `${over ? '+' : ''}${fmtClock(rem)}`}
+              </div>
+              {rem === null && <div className="text-xs text-indigo-200">секундомір</div>}
+            </div>
+            <button onClick={() => onFinish(timer.key)} className="min-h-12 rounded-xl bg-white px-4 font-semibold text-slate-900 active:scale-95">Завершити</button>
+          </div>
+        );
+      })}
     </div>
   );
 }

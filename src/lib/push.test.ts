@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Item } from '../types';
 import { buildPushSchedule } from './push';
-import { ALARM_EVERY_MS, dueEntries, pruneSent, timerAlarm, validEntries } from '../../push-worker/src/core';
+import { ALARM_EVERY_MS, MAX_TIMERS, dueEntries, pruneSent, removeTimer, timerAlarm, timersTick, upsertTimer, validEntries } from '../../push-worker/src/core';
 
 const item = (over: Partial<Item> = {}): Item => ({ id: 'a', title: 'Зарядка', category: 'health', startDate: '2026-01-01', recurrence: { type: 'daily' }, time: '10:00', durationMin: 20, remindBefore: 10, ...over });
 const at = (d: string, h: number, m: number) => new Date(`${d}T00:00:00`).setHours(h, m, 0, 0);
@@ -126,5 +126,25 @@ describe('нагадування рутин: налаштування й адр�
     const e = { id: 'x', at: 1, title: 't', body: 'b', key: 'k', tag: 'x' };
     expect(validEntries([{ ...e, to: 'phone' }])).not.toBeNull();
     expect(validEntries([{ ...e, to: 'everyone' }])).toBeNull();
+  });
+});
+
+describe('кілька таймерів одночасно', () => {
+  const T = (key: string, endAt: number | null = 1000, n = 0) => ({ key, title: `T ${key}`, startedAt: 0, endAt, n });
+  it('upsert за ключем, видалення одного або всіх, запобіжник', () => {
+    const list = upsertTimer(upsertTimer([], T('a')), T('b'));
+    expect(list.map((x) => x.key)).toEqual(['a', 'b']);
+    expect(upsertTimer(list, { ...T('a'), endAt: 5 }).map((x) => [x.key, x.endAt])).toEqual([['b', 1000], ['a', 5]]);
+    expect(removeTimer(list, 'a').map((x) => x.key)).toEqual(['b']);
+    expect(removeTimer(list)).toEqual([]);
+    let big: ReturnType<typeof upsertTimer> = [];
+    for (let i = 0; i < MAX_TIMERS + 5; i++) big = upsertTimer(big, T(`k${i}`));
+    expect(big).toHaveLength(MAX_TIMERS);
+  });
+  it('сигнали кожного таймера окремо, з окремими тегами; секундомір мовчить', () => {
+    const r = timersTick([T('a', 1000), T('b', 2_000_000), T('c', null), T('d', 1000, 1)], 1000 + 10);
+    expect(r.messages.map((m) => m.tag)).toEqual(['timer-alarm:a']);
+    expect(r.updates.a?.n).toBe(1);
+    expect(Object.keys(r.updates)).toEqual(['a']);
   });
 });

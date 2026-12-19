@@ -16,7 +16,7 @@ import { OccSheet } from './components/OccSheet';
 import { useReminders } from './components/useReminders';
 import { useSession } from './components/useSession';
 import { usePushSync } from './components/usePushSync';
-import { ReminderDialog, TimerBar } from './components/SessionUi';
+import { ReminderDialog, TimerBars } from './components/SessionUi';
 import { SubTabs, cx } from './components/ui';
 import { usePhone } from './components/usePhone';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -129,7 +129,7 @@ export function App() {
       </main>
 
       {tab !== 'settings' && tab !== 'stats' && tab !== 'work' && (
-        <button aria-label="Додати справу" title="Нова справа (N)" onClick={() => setForm({})} className={cx('safe-b fixed right-4 z-30 grid size-14 place-items-center rounded-full bg-indigo-600 text-3xl text-white shadow-lg active:scale-95 md:bottom-8 md:right-8', session.timer ? 'bottom-40' : 'bottom-20')}>+</button>
+        <button aria-label="Додати справу" title="Нова справа (N)" onClick={() => setForm({})} className={cx('safe-b fixed right-4 z-30 grid size-14 place-items-center rounded-full bg-indigo-600 text-3xl text-white shadow-lg active:scale-95 md:bottom-8 md:right-8', ['bottom-20', 'bottom-40', 'bottom-[15rem]', 'bottom-[21rem]'][Math.min(session.timers.length, 3)])}>+</button>
       )}
 
       <div className="fixed inset-x-3 top-3 z-[60] flex flex-col gap-2 md:left-auto md:w-96" aria-live="polite">
@@ -142,17 +142,17 @@ export function App() {
         ))}
       </div>
 
-      {session.timer && <TimerBar timer={session.timer} now={session.now} onFinish={session.stop} />}
+      {session.timers.length > 0 && <TimerBars timers={session.timers} now={session.now} onFinish={session.stop} />}
       {prompts[0] && (
         <ReminderDialog
           occ={prompts[0]}
-          running={session.timer?.key === prompts[0].key}
+          running={session.timers.some((t) => t.key === prompts[0]!.key)}
           onStart={() => { session.start(prompts[0]!); closePrompt(prompts[0]!.key); }}
           onFinish={() => { session.complete(prompts[0]!.key); closePrompt(prompts[0]!.key); }}
           onClose={() => closePrompt(prompts[0]!.key)}
         />
       )}
-      {occ && <OccSheet occ={occ} onClose={() => setOcc(null)} onEditItem={(id) => { setOcc(null); setForm({ id }); }} running={session.timer?.key === occ.key} onContinue={(o) => session.start(o)} />}
+      {occ && <OccSheet occ={occ} onClose={() => setOcc(null)} onEditItem={(id) => { setOcc(null); setForm({ id }); }} running={session.timers.some((t) => t.key === occ.key)} onContinue={(o) => session.start(o)} />}
       {form && <ItemForm itemId={form.id} defaultCategory={form.category} defaultKind={form.kind} defaultDate={date} onClose={() => setForm(null)} />}
     </div>
   );

@@ -11,7 +11,7 @@ Cloudflare Worker: приймає від застосунку розклад н�
 | GET / PUT | `/prefs` | `{on, time}` — налаштування нагадування «оберіть рутини» (спільні для всіх пристроїв) |
 | POST | `/unsubscribe` | `{endpoint}` |
 | PUT | `/schedule` | `{items:[{id,at,title,body,key,tag,to?:'phone'}]}` — замінити розклад |
-| GET / PUT / DELETE | `/timer` | спільний таймер: `{key,title,startedAt,endAt\|null}` / скасувати (сигнал кожні 5 хв після `endAt`; `null` = секундомір). GET — щоб інший пристрій показав і міг зупинити той самий таймер |
+| GET / PUT / DELETE | `/timer` | спільні таймери (**кілька одночасно**, у KV `timers`; PUT — додати/оновити за `key`, GET — масив, DELETE `?key=…` — зняти один, без `key` — усі): `{key,title,startedAt,endAt\|null}` (сигнал кожні 5 хв після `endAt`; `null` = секундомір). GET — щоб інший пристрій показав і міг зупинити той самий таймер |
 | PUT | `/lab` | **лише для `notifier.py`**, заголовок `Authorization: Bearer <NOTIFIER_SECRET>` (не Google-токен): `{items:[{id,level,title,body}]}` — зберегти список Laboratory й надіслати push про нові критичні |
 | GET | `/lab` | список Laboratory, який надіслав notifier (для телефона) |
 | POST | `/test` | тестовий push на всі пристрої |
