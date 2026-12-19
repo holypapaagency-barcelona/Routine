@@ -11,6 +11,18 @@ import { Btn, SubTabs, cx } from './ui';
 const MONTHS = ['Січень', 'Лютий', 'Березень', 'Квітень', 'Травень', 'Червень', 'Липень', 'Серпень', 'Вересень', 'Жовтень', 'Листопад', 'Грудень'];
 const MODES: { id: CalMode; label: string }[] = [{ id: 'day', label: 'День' }, { id: 'week', label: 'Тиждень' }, { id: 'month', label: 'Місяць' }];
 const REFRESH_MS = 5 * 60_000;
+/** Телефон: вузький екран (< 768px, як брейкпоінт інтерфейсу); там календар лише у вигляді «День». */
+const PHONE_QUERY = '(max-width: 767px)';
+const usePhone = () => {
+  const [phone, setPhone] = useState(() => typeof matchMedia !== 'undefined' && matchMedia(PHONE_QUERY).matches);
+  useEffect(() => {
+    const mq = matchMedia(PHONE_QUERY);
+    const on = () => setPhone(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return phone;
+};
 
 const chip = (e: CalEvent) => (e.birthday ? 'bg-rose-50 text-rose-700' : e.mine ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-700');
 const timeText = (e: CalEvent) => (e.allDay ? 'увесь день' : `${e.time}${e.endTime ? `–${e.endTime}` : ''}`);
@@ -20,7 +32,9 @@ export function CalendarView({ onOpenSettings }: { onOpenSettings: () => void })
   const cal = useCalendar();
   const cid = savedClientId();
   const connected = !!cid && cal.cfg.enabled;
-  const [mode, setMode] = useState<CalMode>('week');
+  const phone = usePhone();
+  const [chosen, setMode] = useState<CalMode>('week');
+  const mode: CalMode = phone ? 'day' : chosen;
   const [date, setDate] = useState<DateStr>(today());
   const [events, setEvents] = useState<CalEvent[]>([]);
   const [state, setState] = useState<{ loading: boolean; error?: string; at?: number }>({ loading: false });
@@ -105,7 +119,7 @@ export function CalendarView({ onOpenSettings }: { onOpenSettings: () => void })
         </div>
         <Btn aria-label="Вперед" onClick={() => setDate(stepDate(mode, date, 1))}>›</Btn>
       </div>
-      <SubTabs label="Вигляд календаря" value={mode} onChange={setMode} tabs={MODES} />
+      {!phone && <SubTabs label="Вигляд календаря" value={mode} onChange={setMode} tabs={MODES} />}
       <div className="mb-3 flex items-center justify-between gap-2">
         {!isToday ? <button onClick={() => setDate(today())} className="text-sm text-indigo-600">До сьогодні</button> : <span />}
         <Btn variant="soft" onClick={() => setTick((n) => n + 1)} disabled={state.loading}>↻</Btn>
