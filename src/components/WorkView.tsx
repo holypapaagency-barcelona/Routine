@@ -59,7 +59,7 @@ export function WorkView({ onOpen, onOpenSettings }: { onOpen: (o: Occurrence) =
   return (
     <div className="mx-auto max-w-3xl">
       <div className="mb-3 flex items-center justify-between gap-2">
-        <h1 className="text-lg font-semibold">Work</h1>
+        <h1 className="text-lg font-semibold">📋 Trello</h1>
       </div>
 
       {trello.cfg.enabled ? (

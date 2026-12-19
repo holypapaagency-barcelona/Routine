@@ -16,17 +16,16 @@ import { useReminders } from './components/useReminders';
 import { useSession } from './components/useSession';
 import { usePushSync } from './components/usePushSync';
 import { ReminderDialog, TimerBar } from './components/SessionUi';
-import { cx } from './components/ui';
+import { SubTabs, cx } from './components/ui';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { useSync } from './sync';
 
 type RoutineSub = 'day' | 'week';
-type Tab = 'routine' | 'work' | 'lab' | 'vdm' | 'stats' | 'settings';
+type WorkSub = 'trello' | 'lab' | 'vdm';
+type Tab = 'routine' | 'work' | 'stats' | 'settings';
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'routine', label: 'Routine', icon: '✅' },
   { id: 'work', label: 'Work', icon: '💼' },
-  { id: 'lab', label: 'Laboratory VdM', icon: '🧪' },
-  { id: 'vdm', label: 'Val del Mar', icon: '🎨' },
   { id: 'stats', label: 'Прогрес', icon: '📈' },
   { id: 'settings', label: 'Ще', icon: '⚙️' },
 ];
@@ -39,6 +38,7 @@ const ROUTINE_SUBS: { id: RoutineSub; label: string }[] = [
 export function App() {
   const [tab, setTab] = useState<Tab>('routine');
   const [routineSub, setRoutineSub] = useState<RoutineSub>('day');
+  const [workSub, setWorkSub] = useState<WorkSub>('trello');
   const [date, setDate] = useState<DateStr>(today());
   const [occ, setOcc] = useState<Occurrence | null>(null);
   const [form, setForm] = useState<{ id?: string; category?: string; kind?: Kind } | null>(null);
@@ -59,7 +59,7 @@ export function App() {
     return () => clearInterval(iv);
   }, []);
 
-  // Desktop shortcuts: 1-6 tabs, N new, T today.
+  // Desktop shortcuts: 1-4 tabs, N new, T today.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
@@ -73,6 +73,9 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [occ, form]);
 
+  // Бейдж Work = критичне в Laboratory + нове з сайту Val del Mar (поки не відкрито його підвкладку).
+  const vdmBadge = tab === 'work' && workSub === 'vdm' ? 0 : vdm.unseen;
+  const workBadge = lab.critical + vdmBadge;
   const goDay = (d: DateStr) => { setDate(d); setRoutineSub('day'); setTab('routine'); };
 
   return (
@@ -81,7 +84,7 @@ export function App() {
         <div className="hidden px-3 pb-4 text-xl font-bold text-indigo-600 md:block">Routine VdM</div>
         {TABS.map((t, i) => (
           <button key={t.id} onClick={() => setTab(t.id)} aria-current={tab === t.id} title={`Клавіша ${i + 1}`} className={cx('flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-center text-[11px] leading-tight md:min-h-11 md:flex-none md:flex-row md:justify-start md:gap-3 md:rounded-xl md:px-3 md:text-sm', tab === t.id ? 'font-semibold text-indigo-600 md:bg-indigo-50' : 'text-slate-500 md:hover:bg-slate-100')}>
-            <span className="relative text-lg md:text-base">{t.icon}{(() => { const n = t.id === 'lab' ? lab.critical : t.id === 'vdm' && tab !== 'vdm' ? vdm.unseen : 0; return n > 0 && <i className="absolute -right-2 -top-1 grid min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-bold not-italic leading-4 text-white">{n > 99 ? '99+' : n}</i>; })()}</span>{t.label}
+            <span className="relative text-lg md:text-base">{t.icon}{(() => { const n = t.id === 'work' ? workBadge : 0; return n > 0 && <i className="absolute -right-2 -top-1 grid min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-bold not-italic leading-4 text-white">{n > 99 ? '99+' : n}</i>; })()}</span>{t.label}
           </button>
         ))}
       </nav>
@@ -95,28 +98,30 @@ export function App() {
         <ErrorBoundary key={tab}>
         {tab === 'routine' && (
           <>
-            <div role="tablist" aria-label="Routine" className="mx-auto mb-4 flex max-w-2xl gap-1 rounded-xl bg-slate-100 p-1">
-              {ROUTINE_SUBS.map((s) => (
-                <button key={s.id} role="tab" aria-selected={routineSub === s.id} onClick={() => setRoutineSub(s.id)}
-                  className={cx('flex min-h-11 flex-1 items-center justify-center rounded-lg text-sm', routineSub === s.id ? 'bg-surface font-semibold text-indigo-600 shadow-sm' : 'text-slate-500')}>
-                  {s.label}
-                </button>
-              ))}
-            </div>
+            <SubTabs label="Routine" value={routineSub} onChange={setRoutineSub} tabs={ROUTINE_SUBS} />
             {routineSub === 'day'
               ? <DayView date={date} setDate={setDate} onOpen={setOcc} onNew={() => setForm({})} onNewPick={() => setForm({ kind: 'pick' })} onEditItem={(id) => setForm({ id })} onPrompt={openPrompt} />
               : <WeekView date={date} setDate={setDate} onOpen={setOcc} goDay={goDay} />}
           </>
         )}
-        {tab === 'work' && <WorkView onOpen={setOcc} onOpenSettings={() => setTab('settings')} />}
-        {tab === 'lab' && <LabView />}
-        {tab === 'vdm' && <VdmView />}
+        {tab === 'work' && (
+          <>
+            <SubTabs label="Work" value={workSub} onChange={setWorkSub} tabs={[
+              { id: 'trello', label: '📋 Trello' },
+              { id: 'lab', label: '🧪 Laboratory VdM', badge: lab.critical },
+              { id: 'vdm', label: '🎨 Val del Mar', badge: vdmBadge },
+            ]} />
+            {workSub === 'trello' && <WorkView onOpen={setOcc} onOpenSettings={() => setTab('settings')} />}
+            {workSub === 'lab' && <LabView />}
+            {workSub === 'vdm' && <VdmView />}
+          </>
+        )}
         {tab === 'stats' && <Suspense fallback={<div className="p-8 text-center text-slate-400">Завантаження…</div>}><StatsView /></Suspense>}
         {tab === 'settings' && <SettingsView />}
         </ErrorBoundary>
       </main>
 
-      {tab !== 'settings' && tab !== 'stats' && tab !== 'work' && tab !== 'lab' && tab !== 'vdm' && (
+      {tab !== 'settings' && tab !== 'stats' && tab !== 'work' && (
         <button aria-label="Додати справу" title="Нова справа (N)" onClick={() => setForm({})} className={cx('safe-b fixed right-4 z-30 grid size-14 place-items-center rounded-full bg-indigo-600 text-3xl text-white shadow-lg active:scale-95 md:bottom-8 md:right-8', session.timer ? 'bottom-40' : 'bottom-20')}>+</button>
       )}
 

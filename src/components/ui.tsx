@@ -19,6 +19,21 @@ export function Btn({ variant = 'ghost', className, ...p }: ButtonHTMLAttributes
   );
 }
 
+/** Перемикач підвкладок усередині вкладки (Routine, Work). */
+export function SubTabs<T extends string>({ label, tabs, value, onChange }: { label: string; tabs: { id: T; label: string; badge?: number }[]; value: T; onChange: (id: T) => void }) {
+  return (
+    <div role="tablist" aria-label={label} className="mx-auto mb-4 flex max-w-2xl gap-1 rounded-xl bg-slate-100 p-1">
+      {tabs.map((s) => (
+        <button key={s.id} role="tab" aria-selected={value === s.id} onClick={() => onChange(s.id)}
+          className={cx('relative flex min-h-11 flex-1 items-center justify-center rounded-lg px-1 text-sm', value === s.id ? 'bg-surface font-semibold text-indigo-600 shadow-sm' : 'text-slate-500')}>
+          {s.label}
+          {!!s.badge && <i className="ml-1.5 grid min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-bold not-italic leading-4 text-white">{s.badge > 99 ? '99+' : s.badge}</i>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function Empty({ title, hint, action }: { title: string; hint?: string; action?: ReactNode }) {
   return (
     <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-slate-300 bg-surface/60 px-6 py-12 text-center">
