@@ -48,7 +48,7 @@ describe('worker core', () => {
   });
 });
 
-import { labMessages, validLab, type LabItem } from '../../push-worker/src/core';
+import { labMessages, validLab, validPrefs, wantsMessage, type LabItem } from '../../push-worker/src/core';
 
 describe('Laboratory → push', () => {
   const it_ = (id: string, level: LabItem['level'] = 'critical'): LabItem => ({ id, level, title: `T ${id}`, body: `B ${id}` });
@@ -92,7 +92,7 @@ describe('щоденне нагадування обрати рутини', () =
   it('щодня о 11:00, поки є рутини; дотик відкриває список (key=picks)', () => {
     const s = picks([pick()]);
     expect(s.map((e) => e.at)).toEqual([at('2026-01-01', 11, 0), at('2026-01-02', 11, 0), at('2026-01-03', 11, 0)]);
-    expect(s[0]).toMatchObject({ title: '🎯 Рутини на вибір', key: 'picks', id: 'picks@2026-01-01' });
+    expect(s[0]).toMatchObject({ title: '🎯 Рутини на вибір', key: 'picks', id: 'picks@2026-01-01', to: 'phone' });
   });
   it('без рутин або з архівними — нічого', () => {
     expect(picks([])).toHaveLength(0);
@@ -101,5 +101,30 @@ describe('щоденне нагадування обрати рутини', () =
   it('на день, коли вже щось обрано, не нагадує; минулі години не надсилає', () => {
     expect(picks([pick()], { 'p|2026-01-01': { picked: true } }).map((e) => e.id)).toEqual(['picks@2026-01-02', 'picks@2026-01-03']);
     expect(picks([pick()], {}, at('2026-01-01', 12, 0)).map((e) => e.id)).toEqual(['picks@2026-01-02', 'picks@2026-01-03']);
+  });
+});
+
+describe('нагадування рутин: налаштування й адресат', () => {
+  const pick: Item = { id: 'p', title: 'Читання', category: 'personal', startDate: '2026-01-01', recurrence: { type: 'pick' }, durationMin: 30, remindBefore: null };
+  const now = at('2026-01-01', 8, 0);
+  it('власний час і вимкнення', () => {
+    const s = buildPushSchedule([pick], {}, '2026-01-01', 1, now, { on: true, time: '07:30' }).filter((e) => e.key === 'picks');
+    expect(s.map((e) => e.at)).toEqual([at('2026-01-02', 7, 30)]); // сьогоднішні 07:30 уже минули
+    expect(buildPushSchedule([pick], {}, '2026-01-01', 1, now, { on: false, time: '11:00' }).filter((e) => e.key === 'picks')).toHaveLength(0);
+  });
+  it('адресні сповіщення йдуть лише на телефони; решта — на всі', () => {
+    const m = { title: 't', body: 'b', key: 'picks', tag: 'x', to: 'phone' as const };
+    expect(wantsMessage(m, { device: 'phone' })).toBe(true);
+    expect(wantsMessage(m, { device: 'desktop' })).toBe(false);
+    expect(wantsMessage(m, {})).toBe(false); // старі підписки без позначки не вважаємо телефоном
+    expect(wantsMessage({ ...m, to: undefined }, {})).toBe(true);
+  });
+  it('перевіряє налаштування й поле to у розкладі', () => {
+    expect(validPrefs({ on: true, time: '11:00' })).toEqual({ on: true, time: '11:00' });
+    expect(validPrefs({ on: 'так', time: '11:00' })).toBeNull();
+    expect(validPrefs({ on: true, time: '25:00' })).toBeNull();
+    const e = { id: 'x', at: 1, title: 't', body: 'b', key: 'k', tag: 'x' };
+    expect(validEntries([{ ...e, to: 'phone' }])).not.toBeNull();
+    expect(validEntries([{ ...e, to: 'everyone' }])).toBeNull();
   });
 });

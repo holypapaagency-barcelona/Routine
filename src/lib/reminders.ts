@@ -3,8 +3,10 @@ import { timeToMin } from './date';
 
 /** Every reminder (in-app, push, calendar) comes this many minutes before the start. */
 export const REMIND_LEAD_MIN = 5;
-/** Щоденне нагадування обрати рутини на день (push, дотик відкриває Routine → День зі списком). */
+/** Щоденне нагадування обрати рутини на день (push лише на телефон, дотик відкриває Routine → День зі списком). */
 export const PICKS_REMIND_TIME = '11:00';
+export interface PicksPrefs { on: boolean; time: string }
+export const DEFAULT_PICKS_PREFS: PicksPrefs = { on: true, time: PICKS_REMIND_TIME };
 /** Службовий `key` такого push; не збігається з ключем справи (`id|дата`). */
 export const PICKS_KEY = 'picks';
 

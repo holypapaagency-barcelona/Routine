@@ -1,8 +1,22 @@
 /** Чиста логіка розкладу push (без Cloudflare-типів — тестується у Vitest). */
-export interface Entry { id: string; at: number; title: string; body: string; key: string; tag: string }
+/** `to: 'phone'` — надсилати лише на телефони (пристрої, що зареєструвались із `device: 'phone'`). */
+export type Target = 'phone';
+export interface Entry { id: string; at: number; title: string; body: string; key: string; tag: string; to?: Target }
 /** Спільний таймер справи: `endAt: null` = секундомір (без сигналів). `startedAt` потрібен іншим пристроям, щоб показати той самий відлік. */
 export interface TimerState { key: string; title: string; startedAt?: number; endAt: number | null; /** скільки сигналів уже надіслано */ n: number }
-export interface Message { title: string; body: string; key: string; tag: string; ring?: boolean }
+export interface Message { title: string; body: string; key: string; tag: string; ring?: boolean; to?: Target }
+
+/** Підписка на push; `device` — що це за пристрій (для адресних сповіщень). */
+export const isPhone = (s: { device?: string }): boolean => s.device === 'phone';
+/** Чи треба слати повідомлення на цю підписку. */
+export const wantsMessage = (m: Message, s: { device?: string }): boolean => m.to === undefined || (m.to === 'phone' && isPhone(s));
+
+/** Налаштування нагадування «оберіть рутини», спільні для всіх пристроїв. */
+export interface PicksPrefs { on: boolean; time: string }
+export function validPrefs(raw: unknown): PicksPrefs | null {
+  const r = raw as { on?: unknown; time?: unknown } | null;
+  return r && typeof r.on === 'boolean' && typeof r.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(r.time) ? { on: r.on, time: r.time } : null;
+}
 
 /** Запізнілі більш ніж на стільки push не надсилаємо. */
 export const LATE_MS = 10 * 60_000;
@@ -15,7 +29,7 @@ export const dueEntries = (schedule: Entry[], sent: Record<string, number>, now:
 export const pruneSent = (sent: Record<string, number>, now: number): Record<string, number> =>
   Object.fromEntries(Object.entries(sent).filter(([, t]) => now - t < SENT_TTL_MS));
 
-export const toMessage = (e: Entry): Message => ({ title: e.title, body: e.body, key: e.key, tag: e.tag });
+export const toMessage = (e: Entry): Message => ({ title: e.title, body: e.body, key: e.key, tag: e.tag, ...(e.to ? { to: e.to } : {}) });
 
 /** Сигнал таймера: один на момент завершення, далі кожні 5 хв, поки таймер не скасовано. Пропущені сигнали зливаються в один. */
 export function timerAlarm(t: TimerState | null, now: number): { message: Message; next: TimerState } | null {
@@ -73,6 +87,6 @@ export async function sha256Hex(text: string): Promise<string> {
 
 export function validEntries(raw: unknown): Entry[] | null {
   if (!Array.isArray(raw) || raw.length > 1000) return null;
-  const ok = raw.every((e) => e && typeof e.id === 'string' && Number.isFinite(e.at) && typeof e.title === 'string' && typeof e.body === 'string' && typeof e.key === 'string' && typeof e.tag === 'string');
+  const ok = raw.every((e) => e && typeof e.id === 'string' && Number.isFinite(e.at) && typeof e.title === 'string' && typeof e.body === 'string' && typeof e.key === 'string' && typeof e.tag === 'string' && (e.to === undefined || e.to === 'phone'));
   return ok ? (raw as Entry[]) : null;
 }

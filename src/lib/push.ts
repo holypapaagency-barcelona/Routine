@@ -1,9 +1,9 @@
 import type { Item, Override } from '../types';
-import { addDays, parseDate, timeToMin } from './date';
+import { addDays, isTimeStr, parseDate, timeToMin } from './date';
 import { getToken } from './drive';
 import { savedClientId } from './gate';
 import { permission, requestPermission } from './notify';
-import { PICKS_KEY, PICKS_REMIND_TIME, REMIND_LEAD_MIN, reminderId, reminderText } from './reminders';
+import { DEFAULT_PICKS_PREFS, PICKS_KEY, REMIND_LEAD_MIN, reminderId, reminderText, type PicksPrefs } from './reminders';
 import { occurrencesInRange } from './schedule';
 import type { LabInfusion } from '../lab';
 
@@ -13,13 +13,13 @@ export const pushConfigured = PUSH_URL !== '';
 export const PUSH_HORIZON_DAYS = 14;
 const ON_KEY = 'routine.push.on';
 
-export interface PushEntry { id: string; at: number; title: string; body: string; key: string; tag: string }
+export interface PushEntry { id: string; at: number; title: string; body: string; key: string; tag: string; /** лише на телефони */ to?: 'phone' }
 
 export const pushSupported = () => typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && typeof Notification !== 'undefined';
 export const pushEnabled = () => pushConfigured && localStorage.getItem(ON_KEY) === '1';
 
 /** Pure: reminders for the next days, one per pending timed occurrence (`remindBefore: null` = none). */
-export function buildPushSchedule(items: Item[], overrides: Record<string, Override>, from: string, days: number, nowMs: number): PushEntry[] {
+export function buildPushSchedule(items: Item[], overrides: Record<string, Override>, from: string, days: number, nowMs: number, picks: PicksPrefs = DEFAULT_PICKS_PREFS): PushEntry[] {
   const { occurrences } = occurrencesInRange(items, overrides, from, addDays(from, days));
   const out: PushEntry[] = [];
   for (const o of occurrences) {
@@ -32,17 +32,17 @@ export function buildPushSchedule(items: Item[], overrides: Record<string, Overr
     const id = reminderId(o);
     out.push({ id, at, ...reminderText(o), key: o.key, tag: id });
   }
-  // Щодня о PICKS_REMIND_TIME: «оберіть рутини на сьогодні» (лише якщо список рутин не порожній і на цей день ще нічого не обрано).
-  if (items.some((i) => i.recurrence.type === 'pick' && !i.archived)) {
+  // Щодня в обраний час: «оберіть рутини на сьогодні» лише на телефон (якщо ввімкнено, список рутин не порожній і на цей день ще нічого не обрано).
+  if (picks.on && items.some((i) => i.recurrence.type === 'pick' && !i.archived)) {
     const chosen = new Set(occurrences.filter((o) => !o.ghost && o.item.recurrence.type === 'pick').map((o) => o.date));
-    const min = timeToMin(PICKS_REMIND_TIME);
+    const min = timeToMin(picks.time);
     for (let d = from; d <= addDays(from, days); d = addDays(d, 1)) {
       if (chosen.has(d)) continue;
       const at = parseDate(d);
       at.setHours(Math.floor(min / 60), min % 60, 0, 0);
       if (at.getTime() < nowMs - 10 * 60_000) continue;
       const id = `picks@${d}`;
-      out.push({ id, at: at.getTime(), title: '🎯 Рутини на вибір', body: 'Оберіть, що робите сьогодні', key: PICKS_KEY, tag: id });
+      out.push({ id, at: at.getTime(), title: '🎯 Рутини на вибір', body: 'Оберіть, що робите сьогодні', key: PICKS_KEY, tag: id, to: 'phone' });
     }
   }
   return out;
@@ -76,7 +76,7 @@ export async function registerSubscription(): Promise<void> {
     const { publicKey } = (await (await fetch(`${PUSH_URL}/config`)).json()) as { publicKey: string };
     sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(publicKey) });
   }
-  await call('POST', '/subscribe', { subscription: sub.toJSON() });
+  await call('POST', '/subscribe', { subscription: sub.toJSON(), device: isPhoneDevice() ? 'phone' : 'desktop' });
 }
 
 export async function disablePush(): Promise<void> {
@@ -90,6 +90,33 @@ export async function disablePush(): Promise<void> {
 export const publishSchedule = (entries: PushEntry[]) => call('PUT', '/schedule', { items: entries }).then(() => undefined);
 /** Сповіщення Laboratory, які notifier.py на макбуку надіслав у Worker (для телефона). */
 export const fetchLab = async (): Promise<{ generated: number; items: { id: string; level: 'critical' | 'warning'; title: string; body: string }[]; infusions?: LabInfusion[] }> => (await call('GET', '/lab')).json();
+/** Телефон (а не комп'ютер/планшет): на нього адресуються сповіщення «лише на телефон». */
+export const isPhoneDevice = () => typeof navigator !== 'undefined' && /iPhone|iPod|Android.+Mobile/i.test(navigator.userAgent);
+
+const PICKS_PREFS_KEY = 'routine.picks.prefs';
+export function loadPicksPrefs(): PicksPrefs {
+  try {
+    const p = JSON.parse(localStorage.getItem(PICKS_PREFS_KEY) ?? 'null') as Partial<PicksPrefs> | null;
+    return p && typeof p.on === 'boolean' && typeof p.time === 'string' && isTimeStr(p.time) ? { on: p.on, time: p.time } : DEFAULT_PICKS_PREFS;
+  } catch { return DEFAULT_PICKS_PREFS; }
+}
+/** Зберігає налаштування тут і у Worker (спільні для всіх пристроїв); подія будить usePushSync, щоб перебудувати розклад. */
+export async function savePicksPrefs(p: PicksPrefs): Promise<void> {
+  try { localStorage.setItem(PICKS_PREFS_KEY, JSON.stringify(p)); } catch { /* ignore */ }
+  window.dispatchEvent(new Event('routine-picks-prefs'));
+  if (remoteTimerOn()) await call('PUT', '/prefs', p);
+}
+/** Налаштування з Worker (можливо змінені на іншому пристрої); null — немає чи офлайн. */
+export const fetchPicksPrefs = async (): Promise<PicksPrefs | null> => {
+  if (!remoteTimerOn()) return null;
+  try {
+    const p = (await (await call('GET', '/prefs')).json()) as Partial<PicksPrefs> | null;
+    if (!p || typeof p.on !== 'boolean' || typeof p.time !== 'string' || !isTimeStr(p.time)) return null;
+    try { localStorage.setItem(PICKS_PREFS_KEY, JSON.stringify({ on: p.on, time: p.time })); } catch { /* ignore */ }
+    return { on: p.on, time: p.time };
+  } catch { return null; }
+};
+
 export const sendTestPush = () => call('POST', '/test', {}).then(() => undefined);
 
 /** Running task timer → the Worker rings every 5 min after `endAt` even if the app is closed. */

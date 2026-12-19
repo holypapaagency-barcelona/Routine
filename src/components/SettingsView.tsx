@@ -9,7 +9,9 @@ import { useCalendar } from '../calendar';
 import { authorizeUrl } from '../lib/trello';
 import { useTrello } from '../trello';
 import { isDemoId } from '../seed';
-import { disablePush, enablePush, pushConfigured, pushEnabled, pushSupported, sendTestPush } from '../lib/push';
+import { disablePush, enablePush, fetchPicksPrefs, loadPicksPrefs, pushConfigured, pushEnabled, pushSupported, savePicksPrefs, sendTestPush } from '../lib/push';
+import { isTimeStr } from '../lib/date';
+import type { PicksPrefs } from '../lib/reminders';
 import { Btn } from './ui';
 
 const PERM_TEXT: Record<Perm, string> = {
@@ -45,6 +47,35 @@ function SyncSection() {
           <p className="mt-2 text-xs text-slate-400">Як отримати Client ID — у README (розділ «Синхронізація»). Той самий ID вводиться на кожному пристрої.</p>
         </>
       )}
+    </section>
+  );
+}
+
+/** Щоденне нагадування обрати рутини: перемикач і час; приходить лише на телефон, налаштування спільні для всіх пристроїв. */
+function PicksReminderSection() {
+  const [prefs, setPrefs] = useState<PicksPrefs>(loadPicksPrefs);
+  const [msg, setMsg] = useState<string>();
+  useEffect(() => { void fetchPicksPrefs().then((p) => p && setPrefs(p)); }, []);
+  const apply = (next: PicksPrefs) => {
+    if (!isTimeStr(next.time)) return;
+    setPrefs(next); setMsg(undefined);
+    savePicksPrefs(next).catch((e) => setMsg(e instanceof Error ? `Збережено лише тут: ${e.message}` : 'Збережено лише тут'));
+  };
+  const [time, setTime] = useState(prefs.time);
+  useEffect(() => setTime(prefs.time), [prefs.time]);
+  return (
+    <section className="rounded-2xl bg-surface p-4 shadow-sm">
+      <h3 className="mb-1 font-semibold">🎯 Нагадування обрати рутини</h3>
+      <p className="mb-3 text-sm text-slate-500">Щодня в обраний час на <b>телефон</b> приходить push «Оберіть, що робите сьогодні»; дотик відкриває список рутин у додатку, де ви відмічаєте потрібні. Якщо на цей день уже щось обрано, не надсилається. Налаштування спільні для всіх пристроїв; телефон має відкрити додаток хоча б раз після оновлення.</p>
+      <label className="mb-2 flex items-center justify-between gap-3">
+        <span className="text-sm">Надсилати щодня</span>
+        <input type="checkbox" className="size-5 accent-indigo-600" checked={prefs.on} onChange={(e) => apply({ ...prefs, on: e.target.checked })} />
+      </label>
+      <label className="flex items-center justify-between gap-3">
+        <span className="text-sm">Час</span>
+        <input type="time" value={time} disabled={!prefs.on} onChange={(e) => { setTime(e.target.value); if (isTimeStr(e.target.value)) apply({ ...prefs, time: e.target.value }); }} className="h-11 rounded-xl border border-slate-200 bg-surface px-3 disabled:opacity-50" aria-label="Час нагадування про рутини" />
+      </label>
+      {msg && <p className="mt-2 text-sm text-amber-700">{msg}</p>}
     </section>
   );
 }
@@ -236,6 +267,7 @@ export function SettingsView() {
       <ThemeSection />
       <SyncSection />
       <PushSection />
+      <PicksReminderSection />
       <CalendarSection />
       <TrelloSection />
       <section className="rounded-2xl bg-surface p-4 shadow-sm">

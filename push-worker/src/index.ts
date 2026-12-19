@@ -1,5 +1,8 @@
 import { buildPushPayload, type PushSubscription } from '@block65/webcrypto-web-push';
-import { dueEntries, labMessages, pruneSent, sha256Hex, timerAlarm, toMessage, validEntries, validInfusions, validLab, type Entry, type LabInfusion, type LabItem, type Message, type TimerState } from './core';
+import { dueEntries, validPrefs, wantsMessage, labMessages, pruneSent, sha256Hex, timerAlarm, toMessage, validEntries, validInfusions, validLab, type Entry, type LabInfusion, type LabItem, type Message, type TimerState } from './core';
+
+/** Збережена підписка + тип пристрою. */
+type Sub = PushSubscription & { device?: string };
 
 interface Env {
   STATE: KVNamespace;
@@ -50,10 +53,10 @@ async function notifierAuthorized(env: Env, req: Request): Promise<boolean> {
 /** Надсилає повідомлення всім підпискам; мертві (404/410) видаляє. */
 async function broadcast(env: Env, messages: Message[]): Promise<void> {
   if (!messages.length) return;
-  const subs = await get<PushSubscription[]>(env, 'subs', []);
+  const subs = await get<Sub[]>(env, 'subs', []);
   const vapid = { subject: env.VAPID_SUBJECT, publicKey: env.VAPID_PUBLIC, privateKey: env.VAPID_PRIVATE };
   const dead = new Set<string>();
-  await Promise.all(subs.flatMap((s) => messages.map(async (m) => {
+  await Promise.all(subs.flatMap((s) => messages.filter((m) => wantsMessage(m, s)).map(async (m) => {
     try {
       const payload = await buildPushPayload({ data: JSON.stringify(m), options: { ttl: 600, urgency: 'high' } }, s, vapid);
       const r = await fetch(s.endpoint, payload);
@@ -102,12 +105,20 @@ export default {
     if (pathname === '/subscribe' && req.method === 'POST') {
       const s = body?.subscription as PushSubscription | undefined;
       if (!s?.endpoint?.startsWith('https://') || !s.keys?.p256dh || !s.keys.auth) return json(env, req, { error: 'bad subscription' }, 400);
-      const subs = (await get<PushSubscription[]>(env, 'subs', [])).filter((x) => x.endpoint !== s.endpoint);
-      await put(env, 'subs', [...subs, s]);
+      const subs = (await get<Sub[]>(env, 'subs', [])).filter((x) => x.endpoint !== s.endpoint);
+      const device = body?.device === 'phone' ? 'phone' : 'desktop';
+      await put(env, 'subs', [...subs, { ...s, device }]);
       return json(env, req, { ok: true, devices: subs.length + 1 });
     }
+    if (pathname === '/prefs' && req.method === 'GET') return json(env, req, await get(env, 'prefs', null));
+    if (pathname === '/prefs' && req.method === 'PUT') {
+      const prefs = validPrefs(body);
+      if (!prefs) return json(env, req, { error: 'bad prefs' }, 400);
+      await put(env, 'prefs', prefs);
+      return json(env, req, { ok: true });
+    }
     if (pathname === '/unsubscribe' && req.method === 'POST') {
-      const subs = (await get<PushSubscription[]>(env, 'subs', [])).filter((x) => x.endpoint !== body?.endpoint);
+      const subs = (await get<Sub[]>(env, 'subs', [])).filter((x) => x.endpoint !== body?.endpoint);
       await put(env, 'subs', subs);
       return json(env, req, { ok: true, devices: subs.length });
     }
