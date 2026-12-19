@@ -13,7 +13,9 @@ export type Recurrence =
   /** days: 0 = Monday … 6 = Sunday */
   | { type: 'weekdays'; days: number[] }
   /** every N days counted from startDate */
-  | { type: 'interval'; every: number };
+  | { type: 'interval'; every: number }
+  /** «Рутина на вибір»: правило днів не генерує; справа зʼявляється в дні, коли її відмічено (Override.picked). */
+  | { type: 'pick' };
 
 export interface Item {
   id: string;
@@ -50,6 +52,8 @@ export interface Override {
   durationMin?: number;
   /** Seconds actually spent on this occurrence (task timer). */
   spentSec?: number;
+  /** Для рутини «на вибір»: користувач обрав її на цей день (origin = цей день). */
+  picked?: boolean;
   updatedAt?: number;
 }
 

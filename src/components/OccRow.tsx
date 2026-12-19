@@ -6,11 +6,13 @@ import { STATUS_STYLE, cx } from './ui';
 const NEXT: Record<Status, Status> = { pending: 'done', done: 'pending', partial: 'done', skipped: 'pending' };
 
 export function OccRow({
-  occ, onToggle, onOpen, selected, selecting, compact,
+  occ, onToggle, onOpen, onStart, selected, selecting, compact,
 }: {
   occ: Occurrence;
   onToggle?: (o: Occurrence, s: Status) => void;
   onOpen: (o: Occurrence) => void;
+  /** «▶» — відкрити вікно «Почати / Завершити» (таймер) для справи. */
+  onStart?: (o: Occurrence) => void;
   selected?: boolean;
   selecting?: boolean;
   compact?: boolean;
@@ -45,6 +47,9 @@ export function OccRow({
           {occ.status === 'skipped' && <span className="text-rose-600">пропущено</span>}
         </div>
       </button>
+      {onStart && !selecting && !ghost && occ.status === 'pending' && (
+        <button aria-label={`Почати: ${occ.item.title}`} onClick={() => onStart(occ)} className="grid size-10 shrink-0 place-items-center rounded-full bg-indigo-600 text-white active:scale-95">▶</button>
+      )}
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useS
 import type { AppData, DateStr, Item, Occurrence, Override, Status, TimeStr } from './types';
 import { STORAGE_KEY, emptyData, load, parseData, save } from './lib/storage';
 import { buildSeed, withoutDemo } from './seed';
+import { okey } from './lib/schedule';
 import { merge, sameDoc, toDoc, type SyncDoc } from './lib/merge';
 
 type Action =
@@ -9,6 +10,7 @@ type Action =
   | { t: 'upsertItem'; item: Item; now: number }
   | { t: 'deleteItem'; id: string; now: number }
   | { t: 'setStatus'; occs: Occurrence[]; status: Status; now: number }
+  | { t: 'pick'; itemId: string; date: DateStr; on: boolean; now: number }
   | { t: 'finish'; key: string; sec: number; now: number }
   | { t: 'move'; occs: Occurrence[]; date: DateStr; time?: TimeStr; now: number }
   | { t: 'resetMove'; occs: Occurrence[]; now: number }
@@ -43,6 +45,12 @@ function reducer(s: AppData, a: Action): AppData {
     case 'setStatus': {
       const overrides = { ...s.overrides };
       for (const o of a.occs) setOv(overrides, o.key, a.now, (x) => ({ ...x, status: a.status }));
+      return { ...s, overrides };
+    }
+    case 'pick': {
+      const overrides = { ...s.overrides };
+      // Знімаючи вибір, чистимо статус і перенесення, щоб справа повністю зникла з дня.
+      setOv(overrides, okey(a.itemId, a.date), a.now, ({ status: _s, moveTo: _m, time: _t, ...x }) => ({ ...x, picked: a.on }));
       return { ...s, overrides };
     }
     case 'finish': {
@@ -101,6 +109,8 @@ interface Api {
   persistError: boolean;
   upsertItem(item: Item): void;
   deleteItem(id: string): void;
+  /** Обирає (on) або знімає рутину «на вибір» на день. */
+  pick(itemId: string, date: DateStr, on: boolean): void;
   setStatus(occs: Occurrence[], status: Status): void;
   /** Marks done and adds the timer's seconds to the time spent. */
   finish(key: string, sec: number): void;
@@ -146,6 +156,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     persistError,
     upsertItem: (item) => dispatch({ t: 'upsertItem', item, now: Date.now() }),
     deleteItem: (id) => dispatch({ t: 'deleteItem', id, now: Date.now() }),
+    pick: (itemId, date, on) => dispatch({ t: 'pick', itemId, date, on, now: Date.now() }),
     setStatus: (occs, status) => dispatch({ t: 'setStatus', occs, status, now: Date.now() }),
     finish: (key, sec) => dispatch({ t: 'finish', key, sec: Math.max(0, Math.round(sec)), now: Date.now() }),
     move: (occs, date, time) => dispatch({ t: 'move', occs, date, time, now: Date.now() }),

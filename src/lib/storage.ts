@@ -17,7 +17,7 @@ const STATUSES: Status[] = ['pending', 'done', 'partial', 'skipped'];
 function validRecurrence(r: unknown): r is Recurrence {
   if (!r || typeof r !== 'object') return false;
   const x = r as Record<string, unknown>;
-  if (x.type === 'once' || x.type === 'daily' || x.type === 'yearly') return true;
+  if (x.type === 'once' || x.type === 'daily' || x.type === 'yearly' || x.type === 'pick') return true;
   if (x.type === 'weekdays') return Array.isArray(x.days) && x.days.every((d) => Number.isInteger(d) && (d as number) >= 0 && (d as number) <= 6);
   if (x.type === 'interval') return Number.isInteger(x.every) && (x.every as number) >= 1;
   return false;
@@ -48,6 +48,7 @@ function validOverride(o: unknown): o is Override {
   if (x.time !== undefined && !isTimeStr(x.time)) return false;
   if (x.updatedAt !== undefined && typeof x.updatedAt !== 'number') return false;
   if (x.spentSec !== undefined && (typeof x.spentSec !== 'number' || x.spentSec < 0)) return false;
+  if (x.picked !== undefined && typeof x.picked !== 'boolean') return false;
   if (x.moveTo !== undefined) {
     const m = x.moveTo as Record<string, unknown> | null;
     if (!m || !isDateStr(m.date) || (m.time !== undefined && !isTimeStr(m.time))) return false;

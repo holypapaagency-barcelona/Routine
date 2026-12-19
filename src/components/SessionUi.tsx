@@ -7,7 +7,7 @@ export function ReminderDialog({ occ, running, onStart, onFinish, onClose }: { o
   return (
     <Modal title="🔔 Нагадування" onClose={onClose}>
       <div className="mb-1 text-xl font-semibold">{occ.item.title}</div>
-      <div className="mb-5 text-slate-500">{occ.time}{occ.durationMin > 0 ? ` · ${occ.durationMin} хв` : ' · без ліміту часу'}</div>
+      <div className="mb-5 text-slate-500">{[occ.time, occ.durationMin > 0 ? `${occ.durationMin} хв` : 'без ліміту часу'].filter(Boolean).join(' · ')}</div>
       <div className="flex gap-2">
         <Btn variant="primary" className="min-h-14 flex-1 text-base" onClick={onStart}>▶ {running ? 'Триває' : 'Почати'}</Btn>
         <Btn variant="ghost" className="min-h-14 flex-1 text-base" onClick={onFinish}>✓ Завершити</Btn>

@@ -20,8 +20,14 @@ export function ruleHits(item: Item, date: DateStr): boolean {
       return r.days.includes(weekday(date));
     case 'interval':
       return r.every >= 1 && diffDays(date, item.startDate) % r.every === 0;
+    case 'pick':
+      return false; // зʼявляється лише в обраний день, див. isPicked
   }
 }
+
+/** Рутина «на вибір» бере участь у дні лише якщо її там відмічено. */
+const isPick = (item: Item) => item.recurrence.type === 'pick';
+const pickedOk = (item: Item, ov: Override | undefined) => !isPick(item) || ov?.picked === true;
 
 export function buildOcc(item: Item, origin: DateStr, ov: Override | undefined): Occurrence {
   const moved = ov?.moveTo;
@@ -68,7 +74,14 @@ export function occurrencesInRange(
     if (!ov.moveTo || ov.moveTo.date < from || ov.moveTo.date > to || origins.has(key)) continue;
     const [id, origin] = key.split('|') as [string, string];
     const item = byId.get(id);
-    if (item && !item.archived) origins.set(key, { item, origin });
+    if (item && !item.archived && pickedOk(item, ov)) origins.set(key, { item, origin });
+  }
+  // Рутини «на вибір»: обрані дні в діапазоні (origin = обраний день).
+  for (const [key, ov] of Object.entries(overrides)) {
+    if (!ov.picked || origins.has(key)) continue;
+    const [id, origin] = key.split('|') as [string, string];
+    const item = byId.get(id);
+    if (item && !item.archived && isPick(item) && origin >= from && origin <= to) origins.set(key, { item, origin });
   }
 
   const occurrences: Occurrence[] = [];

@@ -5,13 +5,14 @@ import { WEEKDAYS_SHORT, isTimeStr, today } from '../lib/date';
 import { useStore } from '../store';
 import { Btn, Field, Modal, cx, inputCls } from './ui';
 
-type Kind = 'once' | 'daily' | 'weekdays' | 'interval' | 'yearly';
+export type Kind = 'once' | 'daily' | 'weekdays' | 'interval' | 'yearly' | 'pick';
 const KINDS: { id: Kind; label: string }[] = [
   { id: 'once', label: 'Одноразова' },
   { id: 'daily', label: 'Щодня' },
   { id: 'weekdays', label: 'За днями' },
   { id: 'interval', label: 'Кожні N днів' },
   { id: 'yearly', label: 'Щороку' },
+  { id: 'pick', label: '🎯 На вибір' },
 ];
 const REMIND = [
   { v: '', label: 'Без нагадування' },
@@ -22,12 +23,12 @@ const REMIND = [
   { v: '60', label: 'За годину' },
 ];
 
-export function ItemForm({ itemId, defaultDate, defaultCategory, onClose }: { itemId?: string; defaultDate: string; defaultCategory?: string; onClose: () => void }) {
+export function ItemForm({ itemId, defaultDate, defaultCategory, defaultKind, onClose }: { itemId?: string; defaultDate: string; defaultCategory?: string; defaultKind?: Kind; onClose: () => void }) {
   const { data, upsertItem, deleteItem } = useStore();
   const existing = data.items.find((i) => i.id === itemId);
   const [title, setTitle] = useState(existing?.title ?? '');
   const [category, setCategory] = useState(existing?.category ?? defaultCategory ?? 'personal');
-  const [kind, setKind] = useState<Kind>(existing?.recurrence.type ?? (defaultCategory === 'work' ? 'once' : 'daily'));
+  const [kind, setKind] = useState<Kind>(existing?.recurrence.type ?? defaultKind ?? (defaultCategory === 'work' ? 'once' : 'daily'));
   const [days, setDays] = useState<number[]>(existing?.recurrence.type === 'weekdays' ? existing.recurrence.days : [0, 1, 2, 3, 4]);
   const [every, setEvery] = useState(String(existing?.recurrence.type === 'interval' ? existing.recurrence.every : 2));
   const [start, setStart] = useState(existing?.startDate ?? defaultDate ?? today());
@@ -43,24 +44,25 @@ export function ItemForm({ itemId, defaultDate, defaultCategory, onClose }: { it
   if (!(Number(dur) >= 0 && Number(dur) <= 1440)) errors.push('Тривалість 0–1440 хв.');
   if (kind === 'weekdays' && days.length === 0) errors.push('Оберіть хоча б один день тижня.');
   if (kind === 'interval' && !(Number.isInteger(Number(every)) && Number(every) >= 1 && Number(every) <= 365)) errors.push('Інтервал 1–365 днів.');
-  if (!start) errors.push('Вкажіть дату початку.');
-  if (end && start && end < start) errors.push('Дата завершення раніше за початок.');
-  if (remind !== '' && !time) errors.push('Для нагадування вкажіть час.');
+  if (kind !== 'pick' && !start) errors.push('Вкажіть дату початку.');
+  if (kind !== 'pick' && end && start && end < start) errors.push('Дата завершення раніше за початок.');
+  if (kind !== 'pick' && remind !== '' && !time) errors.push('Для нагадування вкажіть час.');
 
   const save = () => {
     if (errors.length) return;
     const recurrence: Recurrence =
       kind === 'weekdays' ? { type: 'weekdays', days: [...days].sort() } : kind === 'interval' ? { type: 'interval', every: Number(every) } : { type: kind };
+    const pick = kind === 'pick'; // без дат, часу й нагадувань: справа з'являється в день, коли її обрано
     const item: Item = {
       id: existing?.id ?? crypto.randomUUID(),
       title: title.trim(),
       category,
-      startDate: start,
+      startDate: pick ? (existing?.startDate ?? today()) : start,
       recurrence,
       durationMin: Number(dur),
-      remindBefore: remind === '' ? null : Number(remind),
-      ...(kind !== 'once' && end ? { endDate: end } : {}),
-      ...(time ? { time } : {}),
+      remindBefore: pick || remind === '' ? null : Number(remind),
+      ...(!pick && kind !== 'once' && end ? { endDate: end } : {}),
+      ...(!pick && time ? { time } : {}),
     };
     upsertItem(item);
     onClose();
@@ -87,17 +89,20 @@ export function ItemForm({ itemId, defaultDate, defaultCategory, onClose }: { it
         </div>
       )}
       {kind === 'interval' && <Field label="Повторювати кожні N днів"><input type="number" min={1} max={365} inputMode="numeric" className={inputCls} value={every} onChange={(e) => setEvery(e.target.value)} /></Field>}
+      {kind === 'pick' && <p className="mb-3 text-sm text-slate-500">Рутина зʼявляється в списку «Рутини на вибір» у вкладці День. Ви самі відмічаєте її на потрібний день; тоді вона потрапляє в розклад дня й запускається з таймером.</p>}
       <div className="grid grid-cols-2 gap-3">
-        <Field label={kind === 'once' ? 'Дата' : 'Починаючи з'}><input type="date" className={inputCls} value={start} onChange={(e) => setStart(e.target.value)} /></Field>
-        {kind !== 'once' && <Field label="До (необовʼязково)"><input type="date" className={inputCls} value={end} onChange={(e) => setEnd(e.target.value)} /></Field>}
-        <Field label="Час"><input type="time" className={inputCls} value={time} onChange={(e) => setTime(e.target.value)} /></Field>
+        {kind !== 'pick' && <Field label={kind === 'once' ? 'Дата' : 'Починаючи з'}><input type="date" className={inputCls} value={start} onChange={(e) => setStart(e.target.value)} /></Field>}
+        {kind !== 'once' && kind !== 'pick' && <Field label="До (необовʼязково)"><input type="date" className={inputCls} value={end} onChange={(e) => setEnd(e.target.value)} /></Field>}
+        {kind !== 'pick' && <Field label="Час"><input type="time" className={inputCls} value={time} onChange={(e) => setTime(e.target.value)} /></Field>}
         <Field label="Тривалість, хв"><input type="number" min={0} max={1440} inputMode="numeric" className={inputCls} value={dur} onChange={(e) => setDur(e.target.value)} /></Field>
       </div>
-      <Field label="Нагадування">
-        <select className={inputCls} value={remind} onChange={(e) => setRemind(e.target.value)}>
-          {REMIND.map((r) => <option key={r.v} value={r.v}>{r.label}</option>)}
-        </select>
-      </Field>
+      {kind !== 'pick' && (
+        <Field label="Нагадування">
+          <select className={inputCls} value={remind} onChange={(e) => setRemind(e.target.value)}>
+            {REMIND.map((r) => <option key={r.v} value={r.v}>{r.label}</option>)}
+          </select>
+        </Field>
+      )}
       {errors.length > 0 && <ul className="mb-3 list-disc pl-5 text-sm text-rose-600">{errors.map((e) => <li key={e}>{e}</li>)}</ul>}
       <div className="flex gap-2">
         {existing && (

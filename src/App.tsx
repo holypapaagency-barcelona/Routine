@@ -10,7 +10,7 @@ import { useLab } from './lab';
 import { useVdm } from './vdm';
 const StatsView = lazy(() => import('./components/StatsView').then((m) => ({ default: m.StatsView })));
 import { SettingsView } from './components/SettingsView';
-import { ItemForm } from './components/ItemForm';
+import { ItemForm, type Kind } from './components/ItemForm';
 import { OccSheet } from './components/OccSheet';
 import { useReminders } from './components/useReminders';
 import { useSession } from './components/useSession';
@@ -41,7 +41,7 @@ export function App() {
   const [routineSub, setRoutineSub] = useState<RoutineSub>('day');
   const [date, setDate] = useState<DateStr>(today());
   const [occ, setOcc] = useState<Occurrence | null>(null);
-  const [form, setForm] = useState<{ id?: string; category?: string } | null>(null);
+  const [form, setForm] = useState<{ id?: string; category?: string; kind?: Kind } | null>(null);
   const { toasts, dismiss, prompts, closePrompt, openPrompt } = useReminders();
   const session = useSession(openPrompt);
   usePushSync();
@@ -104,7 +104,7 @@ export function App() {
               ))}
             </div>
             {routineSub === 'day'
-              ? <DayView date={date} setDate={setDate} onOpen={setOcc} onNew={() => setForm({})} />
+              ? <DayView date={date} setDate={setDate} onOpen={setOcc} onNew={() => setForm({})} onNewPick={() => setForm({ kind: 'pick' })} onEditItem={(id) => setForm({ id })} onPrompt={openPrompt} />
               : <WeekView date={date} setDate={setDate} onOpen={setOcc} goDay={goDay} />}
           </>
         )}
@@ -141,7 +141,7 @@ export function App() {
         />
       )}
       {occ && <OccSheet occ={occ} onClose={() => setOcc(null)} onEditItem={(id) => { setOcc(null); setForm({ id }); }} />}
-      {form && <ItemForm itemId={form.id} defaultCategory={form.category} defaultDate={date} onClose={() => setForm(null)} />}
+      {form && <ItemForm itemId={form.id} defaultCategory={form.category} defaultKind={form.kind} defaultDate={date} onClose={() => setForm(null)} />}
     </div>
   );
 }

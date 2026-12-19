@@ -1,25 +1,32 @@
 import { useMemo, useState } from 'react';
-import type { DateStr, Occurrence, Status } from '../types';
+import type { DateStr, Item, Occurrence, Status } from '../types';
 import { addDays, fmtDay, fmtWeekday, today } from '../lib/date';
-import { occurrencesInRange } from '../lib/schedule';
+import { buildOcc, occurrencesInRange } from '../lib/schedule';
 import { countable, tally } from '../lib/stats';
 import { useStore } from '../store';
 import { OccRow } from './OccRow';
-import { Btn, Empty } from './ui';
+import { Btn, Empty, cx } from './ui';
+import { categoryOf } from '../types';
 
-export function DayView({ date, setDate, onOpen, onNew }: { date: DateStr; setDate: (d: DateStr) => void; onOpen: (o: Occurrence) => void; onNew: () => void }) {
-  const { data, setStatus, move } = useStore();
+export function DayView({ date, setDate, onOpen, onNew, onNewPick, onEditItem, onPrompt }: { date: DateStr; setDate: (d: DateStr) => void; onOpen: (o: Occurrence) => void; onNew: () => void; onNewPick: () => void; onEditItem: (id: string) => void; onPrompt: (o: Occurrence) => void }) {
+  const { data, setStatus, move, pick } = useStore();
   const [selecting, setSelecting] = useState(false);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const { occurrences, ghosts } = useMemo(() => occurrencesInRange(data.items, data.overrides, date, date), [data.items, data.overrides, date]);
   const t = tally(countable(occurrences, date > today() ? date : today()));
   const isToday = date === today();
   const all = [...occurrences, ...ghosts].sort((a, b) => (a.time ?? '99').localeCompare(b.time ?? '99'));
+  const picks = useMemo(() => data.items.filter((i) => i.recurrence.type === 'pick' && !i.archived).sort((a, b) => a.title.localeCompare(b.title, 'uk')), [data.items]);
   const chosen = occurrences.filter((o) => sel.has(o.key));
 
   const toggle = (o: Occurrence, s: Status) => {
     if (selecting) setSel((p) => { const n = new Set(p); n.has(o.key) ? n.delete(o.key) : n.add(o.key); return n; });
     else setStatus([o], s);
+  };
+  /** Відмітка рутини на день: потрапляє в розклад і відразу пропонує «Почати / Завершити» (таймер). */
+  const togglePick = (item: Item, on: boolean) => {
+    pick(item.id, date, on);
+    if (on) onPrompt(buildOcc(item, date, { picked: true }));
   };
   const exit = () => { setSelecting(false); setSel(new Set()); };
   const bulk = (fn: (os: Occurrence[]) => void, scope: 'sel' | 'pending') => {
@@ -48,6 +55,35 @@ export function DayView({ date, setDate, onOpen, onNew }: { date: DateStr; setDa
         </div>
       )}
 
+      <section className="mb-4 rounded-2xl bg-surface p-3 shadow-sm" aria-label="Рутини на вибір">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h2 className="font-semibold">🎯 Рутини на вибір</h2>
+          <Btn variant="soft" onClick={onNewPick}>＋ Рутина</Btn>
+        </div>
+        {picks.length === 0 ? (
+          <p className="text-sm text-slate-500">Додайте щоденні справи, з яких ви самі обираєте, що робити сьогодні. Відмічена рутина потрапляє в день і запускається з таймером; витрачений час іде в «Прогрес».</p>
+        ) : (
+          <ul className="flex flex-col">
+            {picks.map((item) => {
+              const occ = occurrences.find((o) => o.item.id === item.id);
+              const locked = !!occ && (occ.status !== 'pending' || !!occ.spentSec);
+              return (
+                <li key={item.id} className="flex items-center gap-1">
+                  <label className={cx('flex min-h-11 min-w-0 flex-1 items-center gap-3', locked && 'opacity-70')}>
+                    <input type="checkbox" className="size-6 shrink-0 accent-indigo-600" checked={!!occ} disabled={locked} onChange={(e) => togglePick(item, e.target.checked)} aria-label={`Обрати на цей день: ${item.title}`} />
+                    <span className="min-w-0">
+                      <span className="block truncate">{item.title}</span>
+                      <span className="flex items-center gap-1 text-xs text-slate-500"><i className="inline-block size-2 rounded-full" style={{ background: categoryOf(item.category).color }} />{item.durationMin > 0 ? `${item.durationMin} хв` : 'без ліміту'}</span>
+                    </span>
+                  </label>
+                  <button aria-label={`Редагувати: ${item.title}`} onClick={() => onEditItem(item.id)} className="grid size-10 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100">✎</button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
       <div className="mb-3 flex flex-wrap gap-2">
         {selecting ? (
           <>
@@ -68,7 +104,7 @@ export function DayView({ date, setDate, onOpen, onNew }: { date: DateStr; setDa
         <Empty title="На цей день нічого не заплановано" hint="Додайте справу або рутину — вона зʼявиться тут." action={<Btn variant="primary" onClick={onNew}>+ Додати</Btn>} />
       ) : (
         <div className="flex flex-col gap-2">
-          {all.map((o) => <OccRow key={o.key + (o.ghost ? '-g' : '')} occ={o} onToggle={toggle} onOpen={onOpen} selecting={selecting} selected={sel.has(o.key)} />)}
+          {all.map((o) => <OccRow key={o.key + (o.ghost ? '-g' : '')} occ={o} onToggle={toggle} onOpen={onOpen} selecting={selecting} selected={sel.has(o.key)} onStart={o.item.recurrence.type === 'pick' ? onPrompt : undefined} />)}
         </div>
       )}
     </div>

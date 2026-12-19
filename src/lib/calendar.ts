@@ -45,7 +45,7 @@ const ts = (x?: { updatedAt?: number }) => x?.updatedAt ?? 0;
  * Items imported from the calendar (gcalId) are never pushed back.
  */
 async function buildDesired(items: Item[], overrides: Record<string, Override>, from: DateStr, to: DateStr, tz: string) {
-  const { occurrences } = occurrencesInRange(items.filter((i) => !i.gcalId), overrides, from, to);
+  const { occurrences } = occurrencesInRange(items.filter((i) => !i.gcalId && i.recurrence.type !== 'pick'), overrides, from, to);
   const out = new Map<string, { ev: EventBody; occ: Occurrence }>();
   for (const o of occurrences) {
     if (o.status === 'skipped') continue;

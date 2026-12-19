@@ -83,3 +83,39 @@ describe('import validation', () => {
     expect(() => parseData(null)).toThrow();
   });
 });
+
+describe('рутини «на вибір»', () => {
+  const pickItem = item({ id: 'p', recurrence: { type: 'pick' }, durationMin: 20 });
+  const day = '2026-03-04';
+
+  it('без відмітки не зʼявляються в жодному дні', () => {
+    expect(ruleHits(pickItem, day)).toBe(false);
+    expect(occurrencesInRange([pickItem], {}, '2026-03-02', '2026-03-08').occurrences).toHaveLength(0);
+  });
+
+  it('зʼявляються лише в обраний день і несуть витрачений час', () => {
+    const ov: Record<string, Override> = { [okey('p', day)]: { picked: true, status: 'done', spentSec: 600 } };
+    const { occurrences } = occurrencesInRange([pickItem], ov, '2026-03-02', '2026-03-08');
+    expect(occurrences).toHaveLength(1);
+    expect(occurrences[0]).toMatchObject({ date: day, status: 'done', spentSec: 600, durationMin: 20 });
+    expect(occurrencesInRange([pickItem], ov, '2026-03-05', '2026-03-08').occurrences).toHaveLength(0);
+  });
+
+  it('знята відмітка (picked: false) прибирає справу, навіть із залишком перенесення', () => {
+    const ov: Record<string, Override> = { [okey('p', day)]: { picked: false, moveTo: { date: '2026-03-06' } } };
+    expect(occurrencesInRange([pickItem], ov, '2026-03-02', '2026-03-08').occurrences).toHaveLength(0);
+  });
+
+  it('обрана рутина може бути перенесена: привид на обраний день, справа на новий', () => {
+    const ov: Record<string, Override> = { [okey('p', day)]: { picked: true, moveTo: { date: '2026-03-06' } } };
+    const r = occurrencesInRange([pickItem], ov, '2026-03-04', '2026-03-06');
+    expect(r.occurrences.map((o) => o.date)).toEqual(['2026-03-06']);
+    expect(r.ghosts.map((o) => o.date)).toEqual([day]);
+  });
+
+  it('імпорт приймає тип pick і поле picked', () => {
+    const d = parseData({ version: 1, items: [pickItem], overrides: { [okey('p', day)]: { picked: true } }, deleted: {}, settings: { weekStartsOn: 1, notificationsEnabled: true } });
+    expect(d.overrides[okey('p', day)]?.picked).toBe(true);
+    expect(() => parseData({ version: 1, items: [], overrides: { x: { picked: 'так' } }, deleted: {}, settings: { weekStartsOn: 1, notificationsEnabled: true } })).toThrow();
+  });
+});
