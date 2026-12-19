@@ -91,7 +91,6 @@ export interface RemoteEvent {
   attendees?: { self?: boolean; responseStatus?: string }[];
 }
 export interface CalendarRef { id: string; writable: boolean }
-export interface CalInfo { id: string; summary: string; role: string }
 
 export type PullAction =
   | { t: 'move'; occ: Occurrence; date: DateStr; time?: TimeStr; durationMin?: number }
@@ -308,21 +307,6 @@ export async function listWindow(cid: string, cal: string, from: string, to: str
   } while (pageToken);
   return out;
 }
-
-/** All calendars the user can read, including hidden ones (primary excluded: it is always synced). */
-export async function listCalendars(cid: string): Promise<CalInfo[]> {
-  const out: CalInfo[] = [];
-  let pageToken = '';
-  do {
-    const q = new URLSearchParams({ minAccessRole: 'reader', showHidden: 'true', maxResults: '250', fields: 'nextPageToken,items(id,summary,summaryOverride,accessRole,primary)' });
-    if (pageToken) q.set('pageToken', pageToken);
-    const j = (await (await gapi(cid, `${API}/users/me/calendarList?${q}`)).json()) as { nextPageToken?: string; items?: { id: string; summary?: string; summaryOverride?: string; accessRole: string; primary?: boolean }[] };
-    for (const c of j.items ?? []) if (!c.primary) out.push({ id: c.id, summary: c.summaryOverride ?? c.summary ?? c.id, role: c.accessRole });
-    pageToken = j.nextPageToken ?? '';
-  } while (pageToken);
-  return out.sort((x, y) => x.summary.localeCompare(y.summary, 'uk'));
-}
-export const isWritable = (role?: string) => role === 'owner' || role === 'writer';
 
 async function pool<T>(jobs: (() => Promise<T>)[], size = 4) {
   let i = 0;

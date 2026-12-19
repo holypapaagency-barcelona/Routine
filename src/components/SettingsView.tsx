@@ -115,9 +115,6 @@ function PushSection() {
 
 function CalendarSection() {
   const c = useCalendar();
-  const { enabled } = c.cfg;
-  const { refreshCalendars } = c;
-  useEffect(() => { if (enabled) refreshCalendars(); }, [enabled, refreshCalendars]);
   const text = { off: 'Вимкнено', idle: 'Синхронізовано', syncing: 'Оновлення календаря…', 'needs-auth': 'Потрібен вхід у Google', offline: 'Немає мережі', error: 'Помилка' } as const;
   return (
     <section className="rounded-2xl bg-surface p-4 shadow-sm">
@@ -127,17 +124,6 @@ function CalendarSection() {
         <>
           <p className="mb-1 text-sm"><b>{text[c.status]}</b>{c.cfg.lastSync && c.status === 'idle' ? ` · ${new Date(c.cfg.lastSync).toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit' })}` : ''}{c.last && c.status === 'idle' ? ` · у календар +${c.last.created} ~${c.last.updated} −${c.last.deleted}; з календаря: перенесено ${c.last.moved}, пропущено ${c.last.skipped}, нових ${c.last.imported}; змін у події календаря ${c.last.pushedBack}` : ''}</p>
           {c.message && <p className="mb-2 text-sm text-rose-600">{c.message}</p>}
-          <div className="mb-3">
-            <div className="mb-1 flex items-center justify-between text-xs font-medium text-slate-500"><span>Додаткові календарі (читання{'\u00A0'}і{'\u00A0'}запис, де дозволено)</span><button className="text-indigo-600" onClick={c.refreshCalendars}>оновити список</button></div>
-            {c.cfg.known.length === 0 && <p className="text-sm text-slate-400">Список завантажиться після першої синхронізації.</p>}
-            {c.cfg.known.map((k) => (
-              <label key={k.id} className="flex items-center gap-2 py-1 text-sm">
-                <input type="checkbox" className="size-4 accent-indigo-600" checked={c.cfg.calendars.includes(k.id)} onChange={() => c.toggleCalendar(k.id)} />
-                <span className="min-w-0 flex-1 truncate">{k.summary}</span>
-                <span className="text-xs text-slate-400">{k.role === 'owner' || k.role === 'writer' ? 'редагування' : 'лише читання'}</span>
-              </label>
-            ))}
-          </div>
           <label className="mb-3 flex items-center gap-2 text-sm">Горизонт:
             <select value={c.cfg.days} onChange={(e) => c.setDays(Number(e.target.value))} className="h-10 rounded-xl border border-slate-200 bg-surface px-2">
               <option value={14}>14 днів</option><option value={30}>30 днів</option><option value={60}>60 днів</option>

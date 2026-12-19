@@ -15,7 +15,7 @@ const REFRESH_MS = 5 * 60_000;
 const chip = (e: CalEvent) => (e.birthday ? 'bg-rose-50 text-rose-700' : e.mine ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-700');
 const timeText = (e: CalEvent) => (e.allDay ? 'увесь день' : `${e.time}${e.endTime ? `–${e.endTime}` : ''}`);
 
-/** Дзеркало Google Календаря (основний + обрані в «Ще»): усі записані події за обраний день, тиждень або місяць. Лише перегляд. */
+/** Дзеркало основного Google Календаря облікового запису: усі записані події за обраний день, тиждень або місяць. Лише перегляд. */
 export function CalendarView({ onOpenSettings }: { onOpenSettings: () => void }) {
   const cal = useCalendar();
   const cid = savedClientId();
@@ -27,7 +27,6 @@ export function CalendarView({ onOpenSettings }: { onOpenSettings: () => void })
   const [events, setEvents] = useState<CalEvent[]>([]);
   const [state, setState] = useState<{ loading: boolean; error?: string; at?: number }>({ loading: false });
   const [tick, setTick] = useState(0);
-  const calsKey = cal.cfg.calendars.join(',');
   const { from, to } = useMemo(() => visibleRange(mode, date), [mode, date]);
 
   useEffect(() => {
@@ -37,8 +36,7 @@ export function CalendarView({ onOpenSettings }: { onOpenSettings: () => void })
     void (async () => {
       try {
         await getToken(cid, false);
-        const ids = ['primary', ...cal.cfg.calendars];
-        const results = await Promise.allSettled(ids.map((id) => listWindow(cid, id, from, to)));
+        const results = await Promise.allSettled([listWindow(cid, 'primary', from, to)]);
         if (!live) return;
         const ok = results.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
         const failed = results.filter((r) => r.status === 'rejected').length;
@@ -52,7 +50,7 @@ export function CalendarView({ onOpenSettings }: { onOpenSettings: () => void })
       }
     })();
     return () => { live = false; };
-  }, [connected, cid, from, to, calsKey, tick]);
+  }, [connected, cid, from, to, tick]);
 
   useEffect(() => {
     if (!connected) return;
