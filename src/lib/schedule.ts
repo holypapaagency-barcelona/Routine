@@ -1,6 +1,10 @@
 import type { DateStr, Item, Occurrence, Override, Status } from '../types';
 import { diffDays, range, weekday } from './date';
 
+/** Рутини «на вибір» в алфавітному порядку (А → Я, без урахування регістру). */
+export const sortPicks = (items: Item[]): Item[] =>
+  items.filter((i) => i.recurrence.type === 'pick' && !i.archived).sort((a, b) => a.title.localeCompare(b.title, 'uk', { sensitivity: 'base' }));
+
 export const okey = (itemId: string, origin: DateStr) => `${itemId}|${origin}`;
 
 /** Does the item's recurrence rule generate an occurrence on `date`? */

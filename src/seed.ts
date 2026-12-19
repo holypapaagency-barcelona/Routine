@@ -44,6 +44,31 @@ export function buildSeed(): AppData {
   return { version: 1, items, overrides, deleted: {}, settings: { weekStartsOn: 1, notificationsEnabled: true } };
 }
 
+/** Базовий список рутин «на вибір»; id стабільні, тож усі пристрої створюють ті самі записи й після синхронізації дублів немає. */
+const DEFAULT_PICKS: { id: string; title: string; category: string; durationMin: number }[] = [
+  { id: 'pick-drawing', title: 'Малювання', category: 'personal', durationMin: 30 },
+  { id: 'pick-sculpting', title: 'Ліплення', category: 'personal', durationMin: 30 },
+  { id: 'pick-gymnastics', title: 'Гімнастика', category: 'health', durationMin: 15 },
+  { id: 'pick-breathing', title: 'Дихання', category: 'health', durationMin: 10 },
+  { id: 'pick-reading', title: 'Читання', category: 'personal', durationMin: 30 },
+  { id: 'pick-walk', title: 'Прогулянка', category: 'health', durationMin: 30 },
+  { id: 'pick-dev', title: 'Розробка', category: 'work', durationMin: 60 },
+  { id: 'pick-planning', title: 'Планування', category: 'work', durationMin: 15 },
+  { id: 'pick-movies', title: 'Фільми', category: 'personal', durationMin: 90 },
+];
+
+/**
+ * Додає відсутні базові рутини. Видалені (tombstone) не повертає; `updatedAt: 0`, щоб будь-яка
+ * ваша правка чи видалення на іншому пристрої перемагали під час синхронізації.
+ */
+export function ensureDefaultPicks(d: AppData): AppData {
+  const have = new Set(d.items.map((i) => i.id));
+  const add: Item[] = DEFAULT_PICKS.filter((p) => !have.has(p.id) && d.deleted[p.id] === undefined).map((p) => ({
+    ...p, startDate: today(), recurrence: { type: 'pick' }, remindBefore: null, updatedAt: 0,
+  }));
+  return add.length ? { ...d, items: [...d.items, ...add] } : d;
+}
+
 /** Демо-справи мають id `seed-N`, а власні — UUID, тож відрізняються однозначно. */
 export const isDemoId = (id: string): boolean => /^seed-\d+$/.test(id);
 

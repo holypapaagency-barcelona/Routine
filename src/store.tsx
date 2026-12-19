@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import type { AppData, DateStr, Item, Occurrence, Override, Status, TimeStr } from './types';
 import { STORAGE_KEY, emptyData, load, parseData, save } from './lib/storage';
-import { buildSeed, withoutDemo } from './seed';
+import { buildSeed, ensureDefaultPicks, withoutDemo } from './seed';
 import { okey } from './lib/schedule';
 import { merge, sameDoc, toDoc, type SyncDoc } from './lib/merge';
 
@@ -129,7 +129,7 @@ interface Api {
 const Ctx = createContext<Api | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [data, dispatch] = useReducer(reducer, undefined, load);
+  const [data, dispatch] = useReducer(reducer, undefined, () => ensureDefaultPicks(load()));
   const [persistError, setPersistError] = useState(false);
   const skipNext = useRef(false);
 

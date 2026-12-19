@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Item, Override } from '../types';
-import { occurrencesInRange, okey, ruleHits } from './schedule';
+import { occurrencesInRange, okey, ruleHits, sortPicks } from './schedule';
 import { addDays, addMonths, endOfMonth, startOfWeek, weekday } from './date';
 import { overallStreak, streaks, tally } from './stats';
 import { parseData } from './storage';
-import { buildSeed } from '../seed';
+import { buildSeed, ensureDefaultPicks } from '../seed';
 
 const item = (p: Partial<Item> = {}): Item => ({
   id: 'r', title: 'R', category: 'work', startDate: '2026-03-02', recurrence: { type: 'daily' }, durationMin: 10, remindBefore: null, ...p,
@@ -117,5 +117,29 @@ describe('рутини «на вибір»', () => {
     const d = parseData({ version: 1, items: [pickItem], overrides: { [okey('p', day)]: { picked: true } }, deleted: {}, settings: { weekStartsOn: 1, notificationsEnabled: true } });
     expect(d.overrides[okey('p', day)]?.picked).toBe(true);
     expect(() => parseData({ version: 1, items: [], overrides: { x: { picked: 'так' } }, deleted: {}, settings: { weekStartsOn: 1, notificationsEnabled: true } })).toThrow();
+  });
+});
+
+describe('базові рутини «на вибір»', () => {
+  const empty = () => parseData({ version: 1, items: [], overrides: {}, deleted: {}, settings: { weekStartsOn: 1, notificationsEnabled: true } });
+
+  it('додає дев’ять рутин і не дублює при повторі', () => {
+    const once = ensureDefaultPicks(empty());
+    expect(once.items).toHaveLength(9);
+    expect(once.items.every((i) => i.recurrence.type === 'pick' && i.remindBefore === null)).toBe(true);
+    expect(ensureDefaultPicks(once)).toBe(once);
+  });
+
+  it('не воскрешає видалені й не чіпає змінені', () => {
+    const base = ensureDefaultPicks(empty());
+    const edited = { ...base, items: base.items.map((i) => (i.id === 'pick-walk' ? { ...i, title: 'Довга прогулянка' } : i)).filter((i) => i.id !== 'pick-movies'), deleted: { 'pick-movies': 5 } };
+    const again = ensureDefaultPicks(edited);
+    expect(again.items.find((i) => i.id === 'pick-walk')?.title).toBe('Довга прогулянка');
+    expect(again.items.some((i) => i.id === 'pick-movies')).toBe(false);
+  });
+
+  it('сортує за алфавітом А→Я, враховуючи українські літери й будь-який регістр', () => {
+    const titles = sortPicks([...ensureDefaultPicks(empty()).items, item({ id: 'x', title: 'абетка', recurrence: { type: 'pick' } }), item({ id: 'y', title: 'Їжа', recurrence: { type: 'pick' } })]).map((i) => i.title);
+    expect(titles).toEqual(['абетка', 'Гімнастика', 'Дихання', 'Їжа', 'Ліплення', 'Малювання', 'Планування', 'Прогулянка', 'Розробка', 'Фільми', 'Читання']);
   });
 });

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { DateStr, Item, Occurrence, Status } from '../types';
 import { addDays, fmtDay, fmtWeekday, today } from '../lib/date';
-import { buildOcc, occurrencesInRange } from '../lib/schedule';
+import { buildOcc, occurrencesInRange, sortPicks } from '../lib/schedule';
 import { countable, tally } from '../lib/stats';
 import { useStore } from '../store';
 import { OccRow } from './OccRow';
@@ -16,7 +16,7 @@ export function DayView({ date, setDate, onOpen, onNew, onNewPick, onEditItem, o
   const t = tally(countable(occurrences, date > today() ? date : today()));
   const isToday = date === today();
   const all = [...occurrences, ...ghosts].sort((a, b) => (a.time ?? '99').localeCompare(b.time ?? '99'));
-  const picks = useMemo(() => data.items.filter((i) => i.recurrence.type === 'pick' && !i.archived).sort((a, b) => a.title.localeCompare(b.title, 'uk')), [data.items]);
+  const picks = useMemo(() => sortPicks(data.items), [data.items]);
   const chosen = occurrences.filter((o) => sel.has(o.key));
 
   const toggle = (o: Occurrence, s: Status) => {
