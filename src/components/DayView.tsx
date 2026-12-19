@@ -55,7 +55,31 @@ export function DayView({ date, setDate, onOpen, onNew, onNewPick, onEditItem, o
         </div>
       )}
 
-      <section className="mb-4 rounded-2xl bg-surface p-3 shadow-sm" aria-label="Рутини на вибір">
+      <div className="mb-3 flex flex-wrap gap-2">
+        {selecting ? (
+          <>
+            <Btn variant="ghost" onClick={exit}>Скасувати</Btn>
+            <Btn variant="soft" disabled={!chosen.length} onClick={() => bulk((os) => setStatus(os, 'done'), 'sel')}>✓ Виконано ({chosen.length})</Btn>
+            <Btn variant="soft" disabled={!chosen.length} onClick={() => bulk((os) => setStatus(os, 'skipped'), 'sel')}>✕ Пропуск</Btn>
+            <Btn variant="soft" disabled={!chosen.length} onClick={() => bulk((os) => move(os, addDays(date, 1), undefined), 'sel')}>→ Завтра</Btn>
+          </>
+        ) : (
+          <>
+            <Btn variant="ghost" disabled={!occurrences.length} onClick={() => setSelecting(true)}>Вибрати</Btn>
+            <Btn variant="ghost" disabled={!occurrences.some((o) => o.status === 'pending')} onClick={() => bulk((os) => move(os, addDays(date, 1)), 'pending')}>Невиконані → завтра</Btn>
+          </>
+        )}
+      </div>
+
+      {all.length === 0 ? (
+        <Empty title="На цей день нічого не заплановано" hint="Додайте справу або рутину — вона зʼявиться тут." action={<Btn variant="primary" onClick={onNew}>+ Додати</Btn>} />
+      ) : (
+        <div className="flex flex-col gap-2">
+          {all.map((o) => <OccRow key={o.key + (o.ghost ? '-g' : '')} occ={o} onToggle={toggle} onOpen={onOpen} selecting={selecting} selected={sel.has(o.key)} onStart={o.item.recurrence.type === 'pick' ? onPrompt : undefined} />)}
+        </div>
+      )}
+
+      <section className="mt-4 rounded-2xl bg-surface p-3 shadow-sm" aria-label="Рутини на вибір">
         <div className="mb-2 flex items-center justify-between gap-2">
           <h2 className="font-semibold">🎯 Рутини на вибір</h2>
           <Btn variant="soft" onClick={onNewPick}>＋ Рутина</Btn>
@@ -83,30 +107,6 @@ export function DayView({ date, setDate, onOpen, onNew, onNewPick, onEditItem, o
           </ul>
         )}
       </section>
-
-      <div className="mb-3 flex flex-wrap gap-2">
-        {selecting ? (
-          <>
-            <Btn variant="ghost" onClick={exit}>Скасувати</Btn>
-            <Btn variant="soft" disabled={!chosen.length} onClick={() => bulk((os) => setStatus(os, 'done'), 'sel')}>✓ Виконано ({chosen.length})</Btn>
-            <Btn variant="soft" disabled={!chosen.length} onClick={() => bulk((os) => setStatus(os, 'skipped'), 'sel')}>✕ Пропуск</Btn>
-            <Btn variant="soft" disabled={!chosen.length} onClick={() => bulk((os) => move(os, addDays(date, 1), undefined), 'sel')}>→ Завтра</Btn>
-          </>
-        ) : (
-          <>
-            <Btn variant="ghost" disabled={!occurrences.length} onClick={() => setSelecting(true)}>Вибрати</Btn>
-            <Btn variant="ghost" disabled={!occurrences.some((o) => o.status === 'pending')} onClick={() => bulk((os) => move(os, addDays(date, 1)), 'pending')}>Невиконані → завтра</Btn>
-          </>
-        )}
-      </div>
-
-      {all.length === 0 ? (
-        <Empty title="На цей день нічого не заплановано" hint="Додайте справу або рутину — вона зʼявиться тут." action={<Btn variant="primary" onClick={onNew}>+ Додати</Btn>} />
-      ) : (
-        <div className="flex flex-col gap-2">
-          {all.map((o) => <OccRow key={o.key + (o.ghost ? '-g' : '')} occ={o} onToggle={toggle} onOpen={onOpen} selecting={selecting} selected={sel.has(o.key)} onStart={o.item.recurrence.type === 'pick' ? onPrompt : undefined} />)}
-        </div>
-      )}
     </div>
   );
 }
