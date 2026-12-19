@@ -77,7 +77,7 @@ export function ItemForm({ itemId, defaultDate, defaultCategory, defaultKind, on
         ))}
       </div>
       <div className="mb-3 grid grid-cols-2 gap-2">
-        {KINDS.map((k) => (
+        {KINDS.filter((k) => k.id !== 'yearly' || existing?.recurrence.type === 'yearly').map((k) => (
           <button key={k.id} onClick={() => setKind(k.id)} className={cx('min-h-10 rounded-xl border text-sm', kind === k.id ? 'border-indigo-500 bg-indigo-50 font-medium text-indigo-700' : 'border-slate-200')}>{k.label}</button>
         ))}
       </div>
