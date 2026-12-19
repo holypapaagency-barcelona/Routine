@@ -18,6 +18,7 @@ import { useSession } from './components/useSession';
 import { usePushSync } from './components/usePushSync';
 import { ReminderDialog, TimerBar } from './components/SessionUi';
 import { SubTabs, cx } from './components/ui';
+import { usePhone } from './components/usePhone';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { useSync } from './sync';
 
@@ -38,7 +39,9 @@ const ROUTINE_SUBS: { id: RoutineSub; label: string }[] = [
 
 export function App() {
   const [tab, setTab] = useState<Tab>('routine');
-  const [routineSub, setRoutineSub] = useState<RoutineSub>('day');
+  const phone = usePhone();
+  const [routineSubChosen, setRoutineSub] = useState<RoutineSub>('day');
+  const routineSub: RoutineSub = phone ? 'day' : routineSubChosen; // на телефоні лише «День»
   const [workSub, setWorkSub] = useState<WorkSub>('trello');
   const [date, setDate] = useState<DateStr>(today());
   const [occ, setOcc] = useState<Occurrence | null>(null);
@@ -99,7 +102,7 @@ export function App() {
         <ErrorBoundary key={tab}>
         {tab === 'routine' && (
           <>
-            <SubTabs label="Routine" value={routineSub} onChange={setRoutineSub} tabs={ROUTINE_SUBS} />
+            {!phone && <SubTabs label="Routine" value={routineSub} onChange={setRoutineSub} tabs={ROUTINE_SUBS} />}
             {routineSub === 'day'
               ? <DayView date={date} setDate={setDate} onOpen={setOcc} onNew={() => setForm({})} onNewPick={() => setForm({ kind: 'pick' })} onEditItem={(id) => setForm({ id })} onPrompt={openPrompt} />
               : <WeekView date={date} setDate={setDate} onOpen={setOcc} goDay={goDay} />}
