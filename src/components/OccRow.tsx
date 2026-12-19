@@ -1,6 +1,8 @@
 import type { Occurrence, Status } from '../types';
 import { categoryOf } from '../types';
 import { fmtDay, today } from '../lib/date';
+import { LEVEL_LABEL, LEVEL_TEXT, levelOf, pctOf } from '../lib/progress';
+import { score } from '../lib/stats';
 import { STATUS_STYLE, cx } from './ui';
 
 const NEXT: Record<Status, Status> = { pending: 'done', done: 'pending', partial: 'done', skipped: 'pending' };
@@ -41,7 +43,11 @@ export function OccRow({
           <span className="inline-flex items-center gap-1"><i className="inline-block size-2 rounded-full" style={{ background: cat.color }} />{cat.label}</span>
           {occ.movedFrom && <span className="text-indigo-600">↪ з {fmtDay(occ.movedFrom)}</span>}
           {ghost && <span className="text-indigo-600">→ {fmtDay(occ.ghost!.to)}{occ.ghost!.time ? ` ${occ.ghost!.time}` : ''}</span>}
-          {occ.spentSec ? <span className="text-indigo-600">⏱ {Math.max(1, Math.round(occ.spentSec / 60))} хв</span> : null}
+          {occ.spentSec ? (
+            occ.durationMin > 0 && occ.status !== 'pending' ? (
+              <span className={cx('font-medium', LEVEL_TEXT[levelOf(score(occ))])}>⏱ {Math.max(1, Math.round(occ.spentSec / 60))} з {occ.durationMin} хв · {pctOf(score(occ))}% {LEVEL_LABEL[levelOf(score(occ))]}</span>
+            ) : <span className="text-indigo-600">⏱ {Math.max(1, Math.round(occ.spentSec / 60))} хв</span>
+          ) : null}
           {overdue && <span className="rounded-full bg-rose-100 px-2 font-medium text-rose-700">⏰ прострочено</span>}
           {occ.status === 'partial' && <span className="text-amber-600">частково</span>}
           {occ.status === 'skipped' && <span className="text-rose-600">пропущено</span>}

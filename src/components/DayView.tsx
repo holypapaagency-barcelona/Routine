@@ -2,7 +2,9 @@ import { useMemo, useState } from 'react';
 import type { DateStr, Item, Occurrence, Status } from '../types';
 import { addDays, fmtDay, fmtWeekday, today } from '../lib/date';
 import { buildOcc, occurrencesInRange, sortPicks } from '../lib/schedule';
-import { countable, tally } from '../lib/stats';
+import { countable, tally, timeTotals } from '../lib/stats';
+import { LEVEL_LABEL, LEVEL_TEXT, levelOf, pctOf } from '../lib/progress';
+import { fmtSpent } from '../lib/timer';
 import { useStore } from '../store';
 import { OccRow } from './OccRow';
 import { Btn, Empty, cx } from './ui';
@@ -13,7 +15,9 @@ export function DayView({ date, setDate, onOpen, onNew, onNewPick, onEditItem, o
   const [selecting, setSelecting] = useState(false);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const { occurrences, ghosts } = useMemo(() => occurrencesInRange(data.items, data.overrides, date, date), [data.items, data.overrides, date]);
-  const t = tally(countable(occurrences, date > today() ? date : today()));
+  const counted = countable(occurrences, date > today() ? date : today());
+  const t = tally(counted);
+  const time = timeTotals(counted);
   const isToday = date === today();
   const all = [...occurrences, ...ghosts].sort((a, b) => (a.time ?? '99').localeCompare(b.time ?? '99'));
   const picks = useMemo(() => sortPicks(data.items), [data.items]);
@@ -50,8 +54,12 @@ export function DayView({ date, setDate, onOpen, onNew, onNewPick, onEditItem, o
 
       {t.scheduled > 0 && (
         <div className="mb-4 rounded-2xl bg-surface p-3 shadow-sm">
-          <div className="mb-1.5 flex justify-between text-sm"><span>Виконано {t.done} з {t.scheduled}{t.partial ? ` (+${t.partial} частково)` : ''}</span><span className="font-semibold">{Math.round((t.rate ?? 0) * 100)}%</span></div>
+          <div className="mb-1.5 flex justify-between text-sm"><span>Виконано {t.done} з {t.scheduled}{t.partial ? ` (+${t.partial} частково)` : ''}</span><span className={cx('font-semibold', LEVEL_TEXT[levelOf(t.effort ?? 0)])}>{pctOf(t.effort ?? 0)}%</span></div>
           <div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${(t.rate ?? 0) * 100}%` }} /></div>
+          <div className="mt-1.5 flex justify-between text-xs text-slate-500">
+            <span>{time.plannedSec > 0 ? `⏱ ${fmtSpent(time.spentSec)} з ${fmtSpent(time.plannedSec)} за таймером` : 'виконання за запланованим часом'}</span>
+            <span className={LEVEL_TEXT[levelOf(t.effort ?? 0)]}>{LEVEL_LABEL[levelOf(t.effort ?? 0)]}</span>
+          </div>
         </div>
       )}
 

@@ -3,6 +3,7 @@ import type { Item, Override } from '../types';
 import { occurrencesInRange, okey, ruleHits, sortPicks } from './schedule';
 import { addDays, addMonths, endOfMonth, startOfWeek, weekday } from './date';
 import { overallStreak, streaks, tally } from './stats';
+import { levelOf, pctOf } from './progress';
 import { parseData } from './storage';
 import { buildSeed, ensureDefaultPicks } from '../seed';
 
@@ -141,5 +142,43 @@ describe('базові рутини «на вибір»', () => {
   it('сортує за алфавітом А→Я, враховуючи українські літери й будь-який регістр', () => {
     const titles = sortPicks([...ensureDefaultPicks(empty()).items, item({ id: 'x', title: 'абетка', recurrence: { type: 'pick' } }), item({ id: 'y', title: 'Їжа', recurrence: { type: 'pick' } })]).map((i) => i.title);
     expect(titles).toEqual(['абетка', 'Гімнастика', 'Дихання', 'Їжа', 'Ліплення', 'Малювання', 'Планування', 'Прогулянка', 'Розробка', 'Фільми', 'Читання']);
+  });
+});
+
+describe('виконання за часом (прогрес)', () => {
+  const mkOcc = (status: 'done' | 'partial' | 'pending' | 'skipped', durationMin: number, spentSec?: number) =>
+    ({ key: 'k', item: item(), origin: '2026-03-02', date: '2026-03-02', durationMin, status, ...(spentSec !== undefined ? { spentSec } : {}) }) as Parameters<typeof tally>[0][number];
+
+  it('1 хв із 30 — це ~3%, а не 100%', () => {
+    const t = tally([mkOcc('done', 30, 60)]);
+    expect(t.effort).toBeCloseTo(60 / 1800);
+    expect(t.rate).toBeCloseTo(60 / 1800);
+    expect(t.done).toBe(1);
+  });
+  it('перевиконання не обмежене в effort, але обмежене в rate', () => {
+    const t = tally([mkOcc('done', 30, 45 * 60)]);
+    expect(t.effort).toBeCloseTo(1.5);
+    expect(t.rate).toBe(1);
+  });
+  it('без таймера: «виконано» = 100%, «частково» = 50%, без ліміту часу = 100%; очікує й пропущено = 0', () => {
+    expect(tally([mkOcc('done', 30)]).effort).toBe(1);
+    expect(tally([mkOcc('partial', 30)]).effort).toBe(0.5);
+    expect(tally([mkOcc('done', 0, 600)]).effort).toBe(1);
+    expect(tally([mkOcc('pending', 30), mkOcc('skipped', 30)]).effort).toBe(0);
+    expect(tally([]).effort).toBeNull();
+  });
+  it('перевиконання одної справи не маскує недовиконання іншої в rate', () => {
+    const t = tally([mkOcc('done', 30, 90 * 60), mkOcc('done', 30, 0)]);
+    expect(t.rate).toBe(1);        // друга без таймера = 1
+    const u = tally([mkOcc('done', 30, 90 * 60), mkOcc('done', 30, 60)]);
+    expect(u.rate).toBeCloseTo((1 + 60 / 1800) / 2);
+    expect(u.effort).toBeCloseTo((3 + 60 / 1800) / 2);
+  });
+  it('рівні: за округленим відсотком', () => {
+    expect(levelOf(0.994)).toBe('under'); // 99%
+    expect(levelOf(0.996)).toBe('full');  // округлюється до 100%
+    expect(levelOf(1.004)).toBe('full');
+    expect(levelOf(1.3)).toBe('over');
+    expect(pctOf(1.3)).toBe(130);
   });
 });

@@ -5,25 +5,53 @@ import { occurrencesInRange } from './schedule';
 export const PARTIAL_WEIGHT = 0.5;
 export const GOOD_DAY_THRESHOLD = 0.8;
 
+/**
+ * Виконання однієї справи відносно плану (1 = 100%, може бути > 1):
+ * є час із таймера й заплановано тривалість → витрачений / запланований; інакше «виконано» = 1, «частково» = 0,5; решта 0.
+ */
+export function score(o: Occurrence): number {
+  if (o.status === 'pending' || o.status === 'skipped') return 0;
+  if (o.spentSec && o.durationMin > 0) return o.spentSec / (o.durationMin * 60);
+  return o.status === 'done' ? 1 : PARTIAL_WEIGHT;
+}
+
 export interface Tally {
   scheduled: number;
   done: number;
   partial: number;
   skipped: number;
   pending: number;
-  /** 0..1, partial counts as 0.5; null when nothing scheduled. */
+  /** 0..1: середнє виконання, кожна справа обмежена 100% (смуги, серії); null, коли нічого не заплановано. */
   rate: number | null;
+  /** Середнє виконання за часом без обмеження: 1 = за планом, > 1 перевиконання; null, коли нічого не заплановано. */
+  effort: number | null;
 }
 
 export function tally(occs: Occurrence[]): Tally {
   const t = { scheduled: 0, done: 0, partial: 0, skipped: 0, pending: 0 };
+  let capped = 0;
+  let raw = 0;
   for (const o of occs) {
     if (o.item.category === 'birthday') continue; // informational, not a task
     t.scheduled++;
     t[o.status]++;
+    const s = score(o);
+    raw += s;
+    capped += Math.min(s, 1);
   }
-  const rate = t.scheduled ? (t.done + PARTIAL_WEIGHT * t.partial) / t.scheduled : null;
-  return { ...t, rate };
+  return { ...t, rate: t.scheduled ? capped / t.scheduled : null, effort: t.scheduled ? raw / t.scheduled : null };
+}
+
+/** Час за таймером і запланований для тих же справ (лише справи, де є таймер і план): для підпису «⏱ 12 з 60 хв». */
+export function timeTotals(occs: Occurrence[]): { spentSec: number; plannedSec: number } {
+  let spentSec = 0;
+  let plannedSec = 0;
+  for (const o of occs) {
+    if (o.item.category === 'birthday' || !o.spentSec || o.durationMin <= 0) continue;
+    spentSec += o.spentSec;
+    plannedSec += o.durationMin * 60;
+  }
+  return { spentSec, plannedSec };
 }
 
 /**
@@ -37,7 +65,7 @@ export interface Bucket {
   from: DateStr;
   to: DateStr;
   tally: Tally;
-  /** percent 0..100 or null */
+  /** percent виконання за часом (може бути > 100) or null */
   pct: number | null;
   /** Minutes actually spent (task timer) in the bucket. */
   spentMin: number;
@@ -71,7 +99,7 @@ export function buckets(
   return spans.map(({ from, to }) => {
     const t = tally(countable(occurrences.filter((o) => o.date >= from && o.date <= to), today));
     const spentMin = Math.round(occurrences.filter((o) => o.date >= from && o.date <= to && o.date <= today).reduce((s, o) => s + (o.spentSec ?? 0), 0) / 60);
-    return { label: labeler(from, to), from, to, tally: t, pct: t.rate === null ? null : Math.round(t.rate * 100), spentMin };
+    return { label: labeler(from, to), from, to, tally: t, pct: t.effort === null ? null : Math.round(t.effort * 100), spentMin };
   });
 }
 
@@ -118,7 +146,7 @@ export function routineStats(
       const t = tally(mine);
       const dayPass = new Map<DateStr, boolean | 'open'>();
       for (const o of mine) {
-        dayPass.set(o.date, o.status === 'done' ? true : o.status === 'pending' ? 'open' : false);
+        dayPass.set(o.date, o.status === 'pending' ? 'open' : score(o) >= GOOD_DAY_THRESHOLD);
       }
       return { item, tally: t, ...streaks(dayPass, today, from) };
     })

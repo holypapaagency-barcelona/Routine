@@ -22,7 +22,7 @@ export function WeekView({ date, setDate, onOpen, goDay }: { date: DateStr; setD
         <Btn aria-label="Попередній тиждень" onClick={() => setDate(addDays(date, -7))}>‹</Btn>
         <div className="text-center">
           <div className="text-lg font-semibold">{fmtRange(from, to)}</div>
-          <div className="text-sm text-slate-500">{t.scheduled ? `Виконано ${Math.round((t.rate ?? 0) * 100)}%` : 'Тиждень без справ'}</div>
+          <div className="text-sm text-slate-500">{t.scheduled ? `Виконання ${Math.round((t.effort ?? 0) * 100)}%` : 'Тиждень без справ'}</div>
         </div>
         <Btn aria-label="Наступний тиждень" onClick={() => setDate(addDays(date, 7))}>›</Btn>
       </div>
@@ -40,7 +40,7 @@ export function WeekView({ date, setDate, onOpen, goDay }: { date: DateStr; setD
             <section key={d} className={cx('rounded-2xl p-2', d === today() ? 'bg-indigo-50/70 ring-1 ring-indigo-200' : 'bg-slate-100/60')}>
               <button onClick={() => goDay(d)} className="mb-2 flex w-full items-baseline justify-between px-1 text-left">
                 <span className="font-semibold">{WEEKDAYS_SHORT[i]} <span className="font-normal text-slate-500">{fmtDay(d)}</span></span>
-                <span className="text-xs text-slate-500">{dt.scheduled ? `${dt.done}/${dt.scheduled}` : '—'}</span>
+                <span className="text-xs text-slate-500">{dt.scheduled ? `${dt.done}/${dt.scheduled}${dt.effort ? ` · ${Math.round(dt.effort * 100)}%` : ''}` : '—'}</span>
               </button>
               <div className="flex flex-col gap-1.5">
                 {list.length === 0 && <div className="px-1 py-2 text-sm text-slate-400">Вільний день</div>}

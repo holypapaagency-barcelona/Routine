@@ -5,6 +5,7 @@ import { WEEKDAYS_SHORT, fmtDay, today, weekday } from '../lib/date';
 import { occurrencesInRange } from '../lib/schedule';
 import { buckets, byCategory, countable, overallStreak, routineStats, tally, timeSpent, type Period } from '../lib/stats';
 import { useStore } from '../store';
+import { LEVEL_LABEL, LEVEL_TEXT, levelOf, pctOf } from '../lib/progress';
 import { Empty, cx } from './ui';
 import { fmtSpent } from '../lib/timer';
 
@@ -33,7 +34,7 @@ export function StatsView() {
     return countable(occurrences, td);
   }, [data, series, td]);
   const total = tally(range);
-  const cats = byCategory(range).filter((c) => c.tally.scheduled > 0).map((c) => ({ name: categoryOf(c.category).label, color: categoryOf(c.category).color, pct: Math.round((c.tally.rate ?? 0) * 100), n: c.tally.scheduled }));
+  const cats = byCategory(range).filter((c) => c.tally.scheduled > 0).map((c) => ({ name: categoryOf(c.category).label, color: categoryOf(c.category).color, pct: pctOf(c.tally.effort ?? 0), n: c.tally.scheduled }));
   const spent = timeSpent(range);
   const maxCat = Math.max(1, ...spent.categories.map((c) => c.min));
   const hasData = total.scheduled > 0;
@@ -51,14 +52,14 @@ export function StatsView() {
         <>
           <div className="grid grid-cols-3 gap-2 lg:col-span-2">
             {[
-              { l: 'Виконання', v: `${Math.round((total.rate ?? 0) * 100)}%` },
+              { l: `Виконання · ${LEVEL_LABEL[levelOf(total.effort ?? 0)]}`, v: `${pctOf(total.effort ?? 0)}%`, cls: LEVEL_TEXT[levelOf(total.effort ?? 0)] },
               { l: 'Серія днів', v: `${streak.current} 🔥` },
               { l: 'Рекорд', v: String(streak.best) },
             ].map((s) => (
-              <div key={s.l} className="rounded-2xl bg-surface p-3 text-center shadow-sm"><div className="text-xl font-bold">{s.v}</div><div className="text-xs text-slate-500">{s.l}</div></div>
+              <div key={s.l} className="rounded-2xl bg-surface p-3 text-center shadow-sm"><div className={cx('text-xl font-bold', 'cls' in s && s.cls)}>{s.v}</div><div className="text-xs text-slate-500">{s.l}</div></div>
             ))}
           </div>
-          <p className="-mt-2 text-xs text-slate-400 lg:col-span-2">Серія — підряд дні з виконанням ≥ 80% (дні без справ не рахуються). «Частково» = 0,5.</p>
+          <p className="-mt-2 text-xs text-slate-400 lg:col-span-2">Виконання = витрачений час / запланований (1 хв із 30 = 3%; понад 100% — перевиконання); без таймера «виконано» = 100%, «частково» = 50%. Серія — підряд дні з виконанням ≥ 80% (кожна справа до 100%; дні без справ не рахуються).</p>
 
           <Card title="Динаміка виконання, %">
             <div className="h-56">
@@ -66,7 +67,7 @@ export function StatsView() {
                 <LineChart data={trendData} margin={{ left: -20, right: 8, top: 4 }}>
                   <CartesianGrid stroke="#e2e8f0" vertical={false} />
                   <XAxis dataKey="name" tick={{ fontSize: 13 }} interval="preserveStartEnd" />
-                  <YAxis domain={[0, 100]} tick={{ fontSize: 13 }} />
+                  <YAxis domain={[0, (max: number) => Math.max(100, Math.ceil(max / 50) * 50)]} tick={{ fontSize: 13 }} />
                   <Tooltip formatter={(v, _n, p) => [v == null ? 'немає справ' : `${v}% (${p.payload.done}/${p.payload.total})`, 'Виконано']} />
                   <Line type="monotone" dataKey="pct" stroke="#4f46e5" strokeWidth={2.5} dot={{ r: 3 }} connectNulls />
                 </LineChart>
@@ -122,8 +123,8 @@ export function StatsView() {
             <div className="flex flex-col gap-2">
               {cats.map((c) => (
                 <div key={c.name}>
-                  <div className="mb-0.5 flex justify-between text-sm"><span>{c.name} <span className="text-slate-400">· {c.n}</span></span><span className="font-medium">{c.pct}%</span></div>
-                  <div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full" style={{ width: `${c.pct}%`, background: c.color }} /></div>
+                  <div className="mb-0.5 flex justify-between text-sm"><span>{c.name} <span className="text-slate-400">· {c.n}</span></span><span className={cx('font-medium', LEVEL_TEXT[levelOf(c.pct / 100)])}>{c.pct}%</span></div>
+                  <div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full" style={{ width: `${Math.min(100, c.pct)}%`, background: c.color }} /></div>
                 </div>
               ))}
             </div>
@@ -137,7 +138,7 @@ export function StatsView() {
                     <div className="truncate text-sm font-medium">{r.item.title}</div>
                     <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full" style={{ width: `${(r.tally.rate ?? 0) * 100}%`, background: categoryOf(r.item.category).color }} /></div>
                   </div>
-                  <div className="w-12 text-right text-sm font-semibold">{Math.round((r.tally.rate ?? 0) * 100)}%</div>
+                  <div className="w-24 text-right"><div className={cx('text-sm font-semibold', LEVEL_TEXT[levelOf(r.tally.effort ?? 0)])}>{pctOf(r.tally.effort ?? 0)}%</div><div className="text-[10px] leading-3 text-slate-500">{LEVEL_LABEL[levelOf(r.tally.effort ?? 0)]}</div></div>
                   <div className="w-14 text-right text-xs text-slate-500">{r.current}🔥 / {r.best}</div>
                 </div>
               ))}
