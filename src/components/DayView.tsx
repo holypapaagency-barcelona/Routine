@@ -96,7 +96,7 @@ export function DayView({ date, setDate, onOpen, onNew, onNewPick, onEditItem, o
           <p className="text-sm text-slate-500">Додайте щоденні справи, з яких ви самі обираєте, що робити сьогодні. Відмічена рутина потрапляє в день і запускається з таймером; витрачений час іде в «Прогрес».</p>
         ) : (
           <ul className="flex flex-col">
-            {picks.map((item) => {
+            {picks.map((item, n) => {
               const occ = occurrences.find((o) => o.item.id === item.id);
               const locked = !!occ && (occ.status !== 'pending' || !!occ.spentSec);
               return (
@@ -104,7 +104,7 @@ export function DayView({ date, setDate, onOpen, onNew, onNewPick, onEditItem, o
                   <label className={cx('flex min-h-11 min-w-0 flex-1 items-center gap-3', locked && 'opacity-70')}>
                     <input type="checkbox" className="size-6 shrink-0 accent-indigo-600" checked={!!occ} disabled={locked} onChange={(e) => togglePick(item, e.target.checked)} aria-label={`Обрати на цей день: ${item.title}`} />
                     <span className="min-w-0">
-                      <span className="block truncate">{item.title}</span>
+                      <span className="block truncate"><span className="tabular-nums text-slate-400">{n + 1}. </span>{item.title}</span>
                       <span className="flex items-center gap-1 text-xs text-slate-500"><i className="inline-block size-2 rounded-full" style={{ background: categoryOf(item.category).color }} />{item.durationMin > 0 ? `${item.durationMin} хв` : 'без ліміту'}</span>
                     </span>
                   </label>
