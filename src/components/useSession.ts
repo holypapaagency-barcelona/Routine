@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Occurrence } from '../types';
 import { findOcc } from '../lib/schedule';
+import { PICKS_KEY } from '../lib/reminders';
 import { ringAlarm, unlockAudio } from '../lib/alarm';
 import { systemNotify } from '../lib/notify';
 import { clearTimer, fetchTimer, publishTimer, remoteTimerOn } from '../lib/push';
@@ -8,7 +9,7 @@ import { alarmsDue, elapsedSec, fromRemote, loadTimer, saveTimer, startTimer, ty
 import { useStore } from '../store';
 
 /** The one running task timer: start, ring every 5 min after the planned time, finish → time is saved. */
-export function useSession(onPrompt: (o: Occurrence) => void) {
+export function useSession(onPrompt: (o: Occurrence) => void, onPicks: () => void) {
   const { data, finish } = useStore();
   const [timer, setTimer] = useState<TimerState | null>(loadTimer);
   const [now, setNow] = useState(Date.now());
@@ -108,6 +109,7 @@ export function useSession(onPrompt: (o: Occurrence) => void) {
   // Taps on notification buttons (running app: message; closed app: ?act=&key= in the URL).
   useEffect(() => {
     const handle = (action: string, key: string) => {
+      if (key === PICKS_KEY) { onPicks(); return; }
       const occ = findOcc(dataRef.current.items, dataRef.current.overrides, key);
       if (action === 'start' && occ) start(occ);
       else if (action === 'finish') complete(key);
@@ -124,7 +126,7 @@ export function useSession(onPrompt: (o: Occurrence) => void) {
       history.replaceState(null, '', location.pathname);
     }
     return () => navigator.serviceWorker?.removeEventListener('message', onMsg);
-  }, [start, complete, onPrompt]);
+  }, [start, complete, onPrompt, onPicks]);
 
   return { timer, now, start, stop, complete };
 }

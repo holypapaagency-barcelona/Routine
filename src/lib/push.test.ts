@@ -83,3 +83,23 @@ describe('Laboratory → push', () => {
     expect(validLab('x')).toBeNull();
   });
 });
+
+describe('щоденне нагадування обрати рутини', () => {
+  const pick = (over: Partial<Item> = {}): Item => ({ id: 'p', title: 'Читання', category: 'personal', startDate: '2026-01-01', recurrence: { type: 'pick' }, durationMin: 30, remindBefore: null, ...over });
+  const now = at('2026-01-01', 8, 0);
+  const picks = (items: Item[], ov = {}, n = now) => buildPushSchedule(items, ov, '2026-01-01', 2, n).filter((e) => e.key === 'picks');
+
+  it('щодня о 11:00, поки є рутини; дотик відкриває список (key=picks)', () => {
+    const s = picks([pick()]);
+    expect(s.map((e) => e.at)).toEqual([at('2026-01-01', 11, 0), at('2026-01-02', 11, 0), at('2026-01-03', 11, 0)]);
+    expect(s[0]).toMatchObject({ title: '🎯 Рутини на вибір', key: 'picks', id: 'picks@2026-01-01' });
+  });
+  it('без рутин або з архівними — нічого', () => {
+    expect(picks([])).toHaveLength(0);
+    expect(picks([pick({ archived: true })])).toHaveLength(0);
+  });
+  it('на день, коли вже щось обрано, не нагадує; минулі години не надсилає', () => {
+    expect(picks([pick()], { 'p|2026-01-01': { picked: true } }).map((e) => e.id)).toEqual(['picks@2026-01-02', 'picks@2026-01-03']);
+    expect(picks([pick()], {}, at('2026-01-01', 12, 0)).map((e) => e.id)).toEqual(['picks@2026-01-02', 'picks@2026-01-03']);
+  });
+});

@@ -3,7 +3,7 @@ import { addDays, parseDate, timeToMin } from './date';
 import { getToken } from './drive';
 import { savedClientId } from './gate';
 import { permission, requestPermission } from './notify';
-import { REMIND_LEAD_MIN, reminderId, reminderText } from './reminders';
+import { PICKS_KEY, PICKS_REMIND_TIME, REMIND_LEAD_MIN, reminderId, reminderText } from './reminders';
 import { occurrencesInRange } from './schedule';
 import type { LabInfusion } from '../lab';
 
@@ -31,6 +31,19 @@ export function buildPushSchedule(items: Item[], overrides: Record<string, Overr
     if (at < nowMs - 10 * 60_000) continue;
     const id = reminderId(o);
     out.push({ id, at, ...reminderText(o), key: o.key, tag: id });
+  }
+  // Щодня о PICKS_REMIND_TIME: «оберіть рутини на сьогодні» (лише якщо список рутин не порожній і на цей день ще нічого не обрано).
+  if (items.some((i) => i.recurrence.type === 'pick' && !i.archived)) {
+    const chosen = new Set(occurrences.filter((o) => !o.ghost && o.item.recurrence.type === 'pick').map((o) => o.date));
+    const min = timeToMin(PICKS_REMIND_TIME);
+    for (let d = from; d <= addDays(from, days); d = addDays(d, 1)) {
+      if (chosen.has(d)) continue;
+      const at = parseDate(d);
+      at.setHours(Math.floor(min / 60), min % 60, 0, 0);
+      if (at.getTime() < nowMs - 10 * 60_000) continue;
+      const id = `picks@${d}`;
+      out.push({ id, at: at.getTime(), title: '🎯 Рутини на вибір', body: 'Оберіть, що робите сьогодні', key: PICKS_KEY, tag: id });
+    }
   }
   return out;
 }

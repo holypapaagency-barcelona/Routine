@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import type { DateStr, Occurrence } from './types';
 import { today } from './lib/date';
 import { DayView } from './components/DayView';
@@ -47,7 +47,8 @@ export function App() {
   const [occ, setOcc] = useState<Occurrence | null>(null);
   const [form, setForm] = useState<{ id?: string; category?: string; kind?: Kind } | null>(null);
   const { toasts, dismiss, prompts, closePrompt, openPrompt } = useReminders();
-  const session = useSession(openPrompt);
+  const openPicks = useCallback(() => { setTab('routine'); setRoutineSub('day'); setDate(today()); }, []);
+  const session = useSession(openPrompt, openPicks);
   usePushSync();
   const sync = useSync();
   const lab = useLab();

@@ -3,6 +3,10 @@ import { timeToMin } from './date';
 
 /** Every reminder (in-app, push, calendar) comes this many minutes before the start. */
 export const REMIND_LEAD_MIN = 5;
+/** Щоденне нагадування обрати рутини на день (push, дотик відкриває Routine → День зі списком). */
+export const PICKS_REMIND_TIME = '11:00';
+/** Службовий `key` такого push; не збігається з ключем справи (`id|дата`). */
+export const PICKS_KEY = 'picks';
 
 /** How long after the start time a missed reminder is still worth showing. */
 export const GRACE_MIN = 60;
