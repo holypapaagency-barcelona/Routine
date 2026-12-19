@@ -25,6 +25,16 @@ export function fromRemote(r: { key: string; title: string; startedAt?: number; 
 
 export const startTimer = (key: string, title: string, durationMin: number, now: number): TimerState => ({ key, title, startedAt: now, durationMin, alarms: 0 });
 
+/**
+ * Скільки хвилин лишилось до плану, щоб продовжити справу таймером: план − уже витрачене (мінімум 1 хв).
+ * 0 = продовжити секундоміром (план уже виконано або тривалості немає).
+ */
+export function remainingPlanMin(durationMin: number, spentSec = 0): number {
+  if (durationMin <= 0) return 0;
+  const left = durationMin * 60 - spentSec;
+  return left <= 0 ? 0 : Math.max(1, Math.ceil(left / 60));
+}
+
 export const elapsedSec = (t: TimerState, now: number) => Math.max(0, Math.round((now - t.startedAt) / 1000));
 
 /** Seconds left; negative = overtime. null for a stopwatch. */

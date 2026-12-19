@@ -152,7 +152,7 @@ export function App() {
           onClose={() => closePrompt(prompts[0]!.key)}
         />
       )}
-      {occ && <OccSheet occ={occ} onClose={() => setOcc(null)} onEditItem={(id) => { setOcc(null); setForm({ id }); }} />}
+      {occ && <OccSheet occ={occ} onClose={() => setOcc(null)} onEditItem={(id) => { setOcc(null); setForm({ id }); }} running={session.timer?.key === occ.key} onContinue={(o) => session.start(o)} />}
       {form && <ItemForm itemId={form.id} defaultCategory={form.category} defaultKind={form.kind} defaultDate={date} onClose={() => setForm(null)} />}
     </div>
   );

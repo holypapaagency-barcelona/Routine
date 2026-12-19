@@ -54,3 +54,18 @@ describe('спільний таймер (пульт)', () => {
     expect(timerAlarm({ key: 'k', title: 'T', startedAt: 0, endAt: null, n: 0 }, 1e12)).toBeNull();
   });
 });
+
+import { remainingPlanMin } from './timer';
+describe('продовження справи', () => {
+  it('решта плану в хвилинах (округлення вгору, мінімум 1)', () => {
+    expect(remainingPlanMin(30, 60)).toBe(29);
+    expect(remainingPlanMin(30, 61)).toBe(29);
+    expect(remainingPlanMin(30, 1790)).toBe(1);
+    expect(remainingPlanMin(30)).toBe(30);
+  });
+  it('план виконано або без тривалості — секундомір (0)', () => {
+    expect(remainingPlanMin(30, 1800)).toBe(0);
+    expect(remainingPlanMin(30, 2700)).toBe(0);
+    expect(remainingPlanMin(0, 100)).toBe(0);
+  });
+});
