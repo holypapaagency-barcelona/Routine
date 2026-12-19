@@ -27,7 +27,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'work', label: 'Work', icon: '💼' },
   { id: 'lab', label: 'Laboratory VdM', icon: '🧪' },
   { id: 'vdm', label: 'Val del Mar', icon: '🎨' },
-  { id: 'stats', label: 'Графіки', icon: '📈' },
+  { id: 'stats', label: 'Прогрес', icon: '📈' },
   { id: 'settings', label: 'Ще', icon: '⚙️' },
 ];
 
