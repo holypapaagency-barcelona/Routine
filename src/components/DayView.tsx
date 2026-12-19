@@ -60,7 +60,6 @@ export function DayView({ date, setDate, onOpen, onNew }: { date: DateStr; setDa
           <>
             <Btn variant="ghost" disabled={!occurrences.length} onClick={() => setSelecting(true)}>Вибрати</Btn>
             <Btn variant="ghost" disabled={!occurrences.some((o) => o.status === 'pending')} onClick={() => bulk((os) => move(os, addDays(date, 1)), 'pending')}>Невиконані → завтра</Btn>
-            <Btn variant="ghost" disabled={!occurrences.some((o) => o.status === 'pending')} onClick={() => bulk((os) => setStatus(os, 'done'), 'pending')}>Всі виконано</Btn>
           </>
         )}
       </div>
