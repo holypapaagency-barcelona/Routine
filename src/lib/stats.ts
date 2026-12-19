@@ -130,6 +130,21 @@ export function streaks(dayPass: Map<DateStr, boolean | 'open'>, today: DateStr,
   return { current, best };
 }
 
+/**
+ * Покриття всього списку «Рутини на вибір»: за кожен день періоду (до `today` включно) у знаменнику вся активна
+ * на цей день кількість рутин зі списку, у чисельнику — виконання обраних (кожна до 100%). Необрані рутини дають 0.
+ * `pct` = null, коли списку не було. Це відповідає на питання «яку частину свого списку я реально роблю».
+ */
+export function listCoverage(items: Item[], overrides: Record<string, Override>, from: DateStr, today: DateStr) {
+  const picks = items.filter((i) => i.recurrence.type === 'pick' && !i.archived);
+  if (picks.length === 0 || from > today) return { pct: null as number | null, chosen: 0, slots: 0 };
+  const { occurrences } = occurrencesInRange(picks, overrides, from, today);
+  let slots = 0;
+  for (const d of range(from, today)) slots += picks.filter((i) => i.startDate <= d).length;
+  const done = occurrences.reduce((s, o) => s + Math.min(score(o), 1), 0);
+  return { pct: slots ? done / slots : null, chosen: occurrences.length, slots };
+}
+
 /** Per-routine rate & streak over the last `days` days (recurring items only). */
 export function routineStats(
   items: Item[],

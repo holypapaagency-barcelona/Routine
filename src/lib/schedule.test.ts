@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Item, Override } from '../types';
 import { occurrencesInRange, okey, ruleHits, sortPicks } from './schedule';
 import { addDays, addMonths, endOfMonth, startOfWeek, weekday } from './date';
-import { overallStreak, streaks, tally } from './stats';
+import { listCoverage, overallStreak, streaks, tally } from './stats';
 import { levelOf, pctOf } from './progress';
 import { parseData } from './storage';
 import { buildSeed, ensureDefaultPicks } from '../seed';
@@ -180,5 +180,30 @@ describe('виконання за часом (прогрес)', () => {
     expect(levelOf(1.004)).toBe('full');
     expect(levelOf(1.3)).toBe('over');
     expect(pctOf(1.3)).toBe(130);
+  });
+});
+
+describe('покриття всього списку рутин', () => {
+  const a = item({ id: 'a', title: 'A', recurrence: { type: 'pick' }, startDate: '2026-03-01', durationMin: 30 });
+  const b = item({ id: 'b', title: 'B', recurrence: { type: 'pick' }, startDate: '2026-03-01', durationMin: 30 });
+  it('необрані рутини дають 0: 1 з 2 виконана повністю за день = 50%', () => {
+    const ov: Record<string, Override> = { 'a|2026-03-02': { picked: true, status: 'done', spentSec: 1800 } };
+    const r = listCoverage([a, b], ov, '2026-03-02', '2026-03-02');
+    expect(r.pct).toBeCloseTo(0.5);
+    expect(r).toMatchObject({ chosen: 1, slots: 2 });
+  });
+  it('перевиконання не більше 100% на справу; недовиконання пропорційне; період кількох днів', () => {
+    const ov: Record<string, Override> = {
+      'a|2026-03-02': { picked: true, status: 'done', spentSec: 5400 },
+      'b|2026-03-03': { picked: true, status: 'done', spentSec: 900 },
+    };
+    const r = listCoverage([a, b], ov, '2026-03-02', '2026-03-03');
+    expect(r.slots).toBe(4);
+    expect(r.pct).toBeCloseTo((1 + 0.5) / 4);
+  });
+  it('рутина зʼявляється в знаменнику з дня створення; без списку null', () => {
+    const late = item({ id: 'c', recurrence: { type: 'pick' }, startDate: '2026-03-03' });
+    expect(listCoverage([a, late], {}, '2026-03-02', '2026-03-03').slots).toBe(3);
+    expect(listCoverage([item()], {}, '2026-03-02', '2026-03-03').pct).toBeNull();
   });
 });

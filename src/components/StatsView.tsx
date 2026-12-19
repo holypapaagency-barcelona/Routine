@@ -3,7 +3,7 @@ import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Too
 import { categoryOf } from '../types';
 import { WEEKDAYS_SHORT, fmtDay, today, weekday } from '../lib/date';
 import { occurrencesInRange } from '../lib/schedule';
-import { buckets, byCategory, countable, overallStreak, routineStats, tally, timeSpent, type Period } from '../lib/stats';
+import { buckets, byCategory, countable, listCoverage, overallStreak, routineStats, tally, timeSpent, type Period } from '../lib/stats';
 import { useStore } from '../store';
 import { LEVEL_LABEL, LEVEL_TEXT, levelOf, pctOf } from '../lib/progress';
 import { Empty, cx } from './ui';
@@ -34,6 +34,7 @@ export function StatsView() {
     return countable(occurrences, td);
   }, [data, series, td]);
   const total = tally(range);
+  const coverage = useMemo(() => listCoverage(data.items, data.overrides, series[0]?.from ?? td, td), [data, series, td]);
   const cats = byCategory(range).filter((c) => c.tally.scheduled > 0).map((c) => ({ name: categoryOf(c.category).label, color: categoryOf(c.category).color, pct: pctOf(c.tally.effort ?? 0), n: c.tally.scheduled }));
   const spent = timeSpent(range);
   const maxCat = Math.max(1, ...spent.categories.map((c) => c.min));
@@ -50,16 +51,17 @@ export function StatsView() {
 
       {!hasData ? <div className="lg:col-span-2"><Empty title="Поки немає даних для графіків" hint="Додайте рутини та відмічайте виконання — динаміка зʼявиться тут." /></div> : (
         <>
-          <div className="grid grid-cols-3 gap-2 lg:col-span-2">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:col-span-2">
             {[
-              { l: `Виконання · ${LEVEL_LABEL[levelOf(total.effort ?? 0)]}`, v: `${pctOf(total.effort ?? 0)}%`, cls: LEVEL_TEXT[levelOf(total.effort ?? 0)] },
+              { l: `Обрані справи · ${LEVEL_LABEL[levelOf(total.effort ?? 0)]}`, v: `${pctOf(total.effort ?? 0)}%`, cls: LEVEL_TEXT[levelOf(total.effort ?? 0)], hint: 'час за таймером до плану' },
+              { l: 'Увесь список рутин', v: coverage.pct === null ? '—' : `${pctOf(coverage.pct)}%`, hint: coverage.pct === null ? 'списку ще немає' : `обрано ${coverage.chosen} з ${coverage.slots} можливих` },
               { l: 'Серія днів', v: `${streak.current} 🔥` },
               { l: 'Рекорд', v: String(streak.best) },
             ].map((s) => (
-              <div key={s.l} className="rounded-2xl bg-surface p-3 text-center shadow-sm"><div className={cx('text-xl font-bold', 'cls' in s && s.cls)}>{s.v}</div><div className="text-xs text-slate-500">{s.l}</div></div>
+              <div key={s.l} className="rounded-2xl bg-surface p-3 text-center shadow-sm"><div className={cx('text-xl font-bold', 'cls' in s && s.cls)}>{s.v}</div><div className="text-xs text-slate-500">{s.l}</div>{'hint' in s && s.hint && <div className="mt-0.5 text-[10px] leading-3 text-slate-400">{s.hint}</div>}</div>
             ))}
           </div>
-          <p className="-mt-2 text-xs text-slate-400 lg:col-span-2">Виконання = витрачений час / запланований (1 хв із 30 = 3%; понад 100% — перевиконання); без таймера «виконано» = 100%, «частково» = 50%. Серія — підряд дні з виконанням ≥ 80% (кожна справа до 100%; дні без справ не рахуються).</p>
+          <p className="-mt-2 text-xs text-slate-400 lg:col-span-2">**Обрані справи** = витрачений час / запланований (1 хв із 30 = 3%; понад 100% — перевиконання); **увесь список** = скільки з усіх рутин списку ви реально виконали (необрані дають 0, кожна справа до 100%); без таймера «виконано» = 100%, «частково» = 50%. Серія — підряд дні з виконанням ≥ 80% (кожна справа до 100%; дні без справ не рахуються).</p>
 
           <Card title="Динаміка виконання, %">
             <div className="h-56">
