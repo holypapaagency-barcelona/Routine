@@ -291,7 +291,8 @@ async function listOurs(cid: string): Promise<string[]> {
 }
 
 /** Everything in the window, including cancelled events (needed to notice deletions made in the calendar). */
-async function listWindow(cid: string, cal: string, from: string, to: string): Promise<RemoteEvent[]> {
+/** Усі події календаря за діапазон (для сторінки «Календар»); скасовані повертає теж — фільтрує викликач. */
+export async function listWindow(cid: string, cal: string, from: string, to: string): Promise<RemoteEvent[]> {
   const out: RemoteEvent[] = [];
   let pageToken = '';
   do {

@@ -6,6 +6,7 @@ import { WeekView } from './components/WeekView';
 import { WorkView } from './components/WorkView';
 import { LabView } from './components/LabView';
 import { VdmView } from './components/VdmView';
+import { CalendarView } from './components/CalendarView';
 import { useLab } from './lab';
 import { useVdm } from './vdm';
 const StatsView = lazy(() => import('./components/StatsView').then((m) => ({ default: m.StatsView })));
@@ -21,7 +22,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { useSync } from './sync';
 
 type RoutineSub = 'day' | 'week';
-type WorkSub = 'trello' | 'lab' | 'vdm';
+type WorkSub = 'trello' | 'lab' | 'vdm' | 'cal';
 type Tab = 'routine' | 'work' | 'stats' | 'settings';
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'routine', label: 'Routine', icon: '✅' },
@@ -110,10 +111,12 @@ export function App() {
               { id: 'trello', label: '📋 Trello' },
               { id: 'lab', label: '🧪 Laboratory VdM', badge: lab.critical },
               { id: 'vdm', label: '🎨 Val del Mar', badge: vdmBadge },
+              { id: 'cal', label: '📅 Календар' },
             ]} />
             {workSub === 'trello' && <WorkView onOpen={setOcc} onOpenSettings={() => setTab('settings')} />}
             {workSub === 'lab' && <LabView />}
             {workSub === 'vdm' && <VdmView />}
+            {workSub === 'cal' && <CalendarView onOpenSettings={() => setTab('settings')} />}
           </>
         )}
         {tab === 'stats' && <Suspense fallback={<div className="p-8 text-center text-slate-400">Завантаження…</div>}><StatsView /></Suspense>}
