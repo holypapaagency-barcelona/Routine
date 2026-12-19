@@ -60,7 +60,8 @@ async function broadcast(env: Env, messages: Message[]): Promise<void> {
     try {
       const payload = await buildPushPayload({ data: JSON.stringify(m), options: { ttl: 600, urgency: 'high' } }, s, vapid);
       const r = await fetch(s.endpoint, payload);
-      if (!r.ok) console.log(`push ${r.status} ${new URL(s.endpoint).host}: ${(await r.text()).slice(0, 300)}`);
+      // Статус пишемо завжди (без тіла повідомлення й ключів): так видно, чи прийняв push-сервіс повідомлення для кожного пристрою.
+      console.log(`push ${r.status} ${new URL(s.endpoint).host} ${s.device ?? '-'} ${m.tag}${r.ok ? '' : `: ${(await r.text()).slice(0, 300)}`}`);
       if (r.status === 404 || r.status === 410) dead.add(s.endpoint);
     } catch (e) { console.log('push error', String(e)); }
   })));
