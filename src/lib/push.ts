@@ -1,3 +1,4 @@
+import { storeWindow, validWindow, type NotifyWindow } from './quiet';
 import type { Item, Override } from '../types';
 import { addDays, isTimeStr, parseDate, timeToMin } from './date';
 import { getToken } from './drive';
@@ -114,6 +115,22 @@ export const fetchPicksPrefs = async (): Promise<PicksPrefs | null> => {
     if (!p || typeof p.on !== 'boolean' || typeof p.time !== 'string' || !isTimeStr(p.time)) return null;
     try { localStorage.setItem(PICKS_PREFS_KEY, JSON.stringify({ on: p.on, time: p.time })); } catch { /* ignore */ }
     return { on: p.on, time: p.time };
+  } catch { return null; }
+};
+
+/** Коридор сповіщень: зберігає тут і у Worker (спільний для всіх пристроїв). */
+export async function saveWindow(w: NotifyWindow): Promise<void> {
+  storeWindow(w);
+  if (remoteTimerOn()) await call('PUT', '/window', w);
+}
+/** Коридор із Worker (міг змінитися на іншому пристрої); null — немає чи офлайн. */
+export const fetchWindow = async (): Promise<NotifyWindow | null> => {
+  if (!remoteTimerOn()) return null;
+  try {
+    const w = (await (await call('GET', '/window')).json()) as unknown;
+    if (!validWindow(w)) return null;
+    storeWindow(w);
+    return { start: w.start, end: w.end };
   } catch { return null; }
 };
 

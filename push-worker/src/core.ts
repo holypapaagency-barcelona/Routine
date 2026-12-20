@@ -112,17 +112,24 @@ export function validEntries(raw: unknown): Entry[] | null {
   return ok ? (raw as Entry[]) : null;
 }
 
-/** Тихий режим: сповіщення лише з 08:00 до 23:30 за місцевим часом пристрою (`tz`), з 23:30 до 08:00 — жодних. */
-export const QUIET_FROM_MIN = 23 * 60 + 30;
-export const QUIET_TO_MIN = 8 * 60;
+/** Коридор сповіщень: дозволено лише в [start, end) за місцевим часом пристрою, поза ним — тихий режим. */
+export interface NotifyWindow { start: string; end: string }
+export const DEFAULT_WINDOW: NotifyWindow = { start: '08:00', end: '23:30' };
 /** Пояс за замовчуванням для підписок, що ще не повідомили свій. */
 export const DEFAULT_TZ = 'Europe/Madrid';
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const toMin = (t: string): number => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 
-export function isQuiet(ms: number, tz: string = DEFAULT_TZ): boolean {
+export function validWindow(raw: unknown): NotifyWindow | null {
+  const r = raw as Partial<NotifyWindow> | null;
+  return r && typeof r.start === 'string' && typeof r.end === 'string' && TIME_RE.test(r.start) && TIME_RE.test(r.end) && toMin(r.start) < toMin(r.end) ? { start: r.start, end: r.end } : null;
+}
+
+export function isQuiet(ms: number, tz: string = DEFAULT_TZ, win: NotifyWindow = DEFAULT_WINDOW): boolean {
   let min: number;
   try {
     const p = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: tz }).formatToParts(new Date(ms));
     min = Number(p.find((x) => x.type === 'hour')?.value) * 60 + Number(p.find((x) => x.type === 'minute')?.value);
-  } catch { return isQuiet(ms, DEFAULT_TZ); }
-  return min >= QUIET_FROM_MIN || min < QUIET_TO_MIN;
+  } catch { return isQuiet(ms, DEFAULT_TZ, win); }
+  return min < toMin(win.start) || min >= toMin(win.end);
 }

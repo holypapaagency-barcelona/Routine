@@ -9,8 +9,9 @@ import { useCalendar } from '../calendar';
 import { authorizeUrl } from '../lib/trello';
 import { useTrello } from '../trello';
 import { isDemoId } from '../seed';
-import { disablePush, enablePush, fetchPicksPrefs, loadPicksPrefs, pushConfigured, pushEnabled, pushSupported, savePicksPrefs, sendTestPush } from '../lib/push';
+import { fetchWindow, saveWindow, disablePush, enablePush, fetchPicksPrefs, loadPicksPrefs, pushConfigured, pushEnabled, pushSupported, savePicksPrefs, sendTestPush } from '../lib/push';
 import { isTimeStr } from '../lib/date';
+import { loadWindow, validWindow, type NotifyWindow } from '../lib/quiet';
 import type { PicksPrefs } from '../lib/reminders';
 import { Btn } from './ui';
 
@@ -75,6 +76,35 @@ function PicksReminderSection() {
         <span className="text-sm">Час</span>
         <input type="time" value={time} disabled={!prefs.on} onChange={(e) => { setTime(e.target.value); if (isTimeStr(e.target.value)) apply({ ...prefs, time: e.target.value }); }} className="h-11 rounded-xl border border-slate-200 bg-surface px-3 disabled:opacity-50" aria-label="Час нагадування про рутини" />
       </label>
+      {msg && <p className="mt-2 text-sm text-amber-700">{msg}</p>}
+    </section>
+  );
+}
+
+/** Коридор сповіщень: початок і кінець; поза ним — тихий режим (нічого не приходить і не лунає). Спільний для всіх пристроїв. */
+function WindowSection() {
+  const [win, setWin] = useState<NotifyWindow>(loadWindow);
+  const [msg, setMsg] = useState<string>();
+  useEffect(() => { void fetchWindow().then((w) => w && setWin(w)); }, []);
+  const change = (patch: Partial<NotifyWindow>) => {
+    const next = { ...win, ...patch };
+    setWin(next);
+    if (!validWindow(next)) { setMsg('Початок має бути раніше за кінець (в межах однієї доби).'); return; }
+    setMsg(undefined);
+    saveWindow(next).catch((e) => setMsg(e instanceof Error ? `Збережено лише тут: ${e.message}` : 'Збережено лише тут'));
+  };
+  return (
+    <section className="rounded-2xl bg-surface p-4 shadow-sm">
+      <h3 className="mb-1 font-semibold">🌙 Коридор сповіщень</h3>
+      <p className="mb-3 text-sm text-slate-500">Сповіщення приходять лише з початку до кінця коридору; поза ним — тихий режим: жодних push, системних сповіщень і звуків. Пропущене вночі зранку не повторюється. Налаштування спільні для всіх пристроїв.</p>
+      <div className="flex items-center justify-between gap-3">
+        <label className="flex flex-1 flex-col gap-1 text-sm">Початок
+          <input type="time" value={win.start} onChange={(e) => change({ start: e.target.value })} className="h-11 rounded-xl border border-slate-200 bg-surface px-3" aria-label="Початок коридору сповіщень" />
+        </label>
+        <label className="flex flex-1 flex-col gap-1 text-sm">Кінець
+          <input type="time" value={win.end} onChange={(e) => change({ end: e.target.value })} className="h-11 rounded-xl border border-slate-200 bg-surface px-3" aria-label="Кінець коридору сповіщень" />
+        </label>
+      </div>
       {msg && <p className="mt-2 text-sm text-amber-700">{msg}</p>}
     </section>
   );
@@ -253,6 +283,7 @@ export function SettingsView() {
       <ThemeSection />
       <SyncSection />
       <PushSection />
+      <WindowSection />
       <PicksReminderSection />
       <CalendarSection />
       <TrelloSection />

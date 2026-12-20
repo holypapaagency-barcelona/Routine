@@ -1,5 +1,5 @@
 import { buildPushPayload, type PushSubscription } from '@block65/webcrypto-web-push';
-import { DEFAULT_TZ, isQuiet, dueEntries, validPrefs, wantsMessage, labMessages, pruneSent, sha256Hex, removeTimer, timersTick, toMessage, upsertTimer, validEntries, validInfusions, validLab, type Entry, type LabInfusion, type LabItem, type Message, type TimerState } from './core';
+import { DEFAULT_TZ, DEFAULT_WINDOW, validWindow, isQuiet, dueEntries, validPrefs, wantsMessage, labMessages, pruneSent, sha256Hex, removeTimer, timersTick, toMessage, upsertTimer, validEntries, validInfusions, validLab, type Entry, type LabInfusion, type LabItem, type Message, type TimerState } from './core';
 
 /** Збережена підписка + тип пристрою. */
 type Sub = PushSubscription & { device?: string; tz?: string };
@@ -56,7 +56,8 @@ async function broadcast(env: Env, messages: Message[]): Promise<void> {
   const all = await get<Sub[]>(env, 'subs', []);
   const nowMs = Date.now();
   // Тихий режим 23:30–08:00 (за поясом пристрою): повідомлення в цей час не надсилаються і не відкладаються.
-  const subs = all.filter((s) => !isQuiet(nowMs, s.tz ?? DEFAULT_TZ));
+  const win = await get(env, 'window', DEFAULT_WINDOW);
+  const subs = all.filter((s) => !isQuiet(nowMs, s.tz ?? DEFAULT_TZ, win));
   const vapid = { subject: env.VAPID_SUBJECT, publicKey: env.VAPID_PUBLIC, privateKey: env.VAPID_PRIVATE };
   const dead = new Set<string>();
   await Promise.all(subs.flatMap((s) => messages.filter((m) => wantsMessage(m, s)).map(async (m) => {
@@ -124,6 +125,13 @@ export default {
       const tz = typeof body?.tz === 'string' && body.tz.length < 64 ? body.tz : undefined;
       await put(env, 'subs', [...subs, { ...s, device, ...(tz ? { tz } : {}) }]);
       return json(env, req, { ok: true, devices: subs.length + 1 });
+    }
+    if (pathname === '/window' && req.method === 'GET') return json(env, req, await get(env, 'window', DEFAULT_WINDOW));
+    if (pathname === '/window' && req.method === 'PUT') {
+      const w = validWindow(body);
+      if (!w) return json(env, req, { error: 'bad window' }, 400);
+      await put(env, 'window', w);
+      return json(env, req, { ok: true });
     }
     if (pathname === '/prefs' && req.method === 'GET') return json(env, req, await get(env, 'prefs', null));
     if (pathname === '/prefs' && req.method === 'PUT') {
