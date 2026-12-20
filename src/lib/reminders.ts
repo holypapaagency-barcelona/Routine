@@ -1,5 +1,6 @@
 import type { Occurrence } from '../types';
 import { timeToMin } from './date';
+import { readText, writeText } from './local';
 
 /** Типово: за скільки хвилин до початку приходить кожне нагадування (у додатку, push, календар). */
 export const REMIND_LEAD_MIN = 5;
@@ -11,11 +12,12 @@ export const validLead = (n: unknown): n is number => Number.isInteger(n) && (n 
 const LEAD_KEY = 'routine.remind.lead';
 /** «Нагадати за» на цьому пристрої (копія з Worker; типове, якщо ще немає). */
 export function loadLead(): number {
-  try { const n = Number(localStorage.getItem(LEAD_KEY) ?? NaN); return validLead(n) ? n : REMIND_LEAD_MIN; } catch { return REMIND_LEAD_MIN; }
+  const n = Number(readText(LEAD_KEY) ?? NaN);
+  return validLead(n) ? n : REMIND_LEAD_MIN;
 }
 /** Зберегти «Нагадати за» на цьому пристрої й повідомити usePushSync (перебудувати розклад). */
 export function storeLead(n: number): void {
-  try { localStorage.setItem(LEAD_KEY, String(n)); } catch { /* сховище недоступне: діє до перезапуску */ }
+  writeText(LEAD_KEY, String(n));
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(LEAD_EVENT));
 }
 /** Подія зміни «Нагадати за». */

@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { groupOf, useLab, type LabGroup } from '../lab';
-import { Btn, cx } from './ui';
+import { Btn, StatusCard, SubTabs, cx, hhmm } from './ui';
 
 const GROUPS: { id: LabGroup; label: string }[] = [{ id: 'batches', label: '⚗️ Заміси' }, { id: 'stock', label: '📦 Склад' }];
+/** Звідки прийшов список: локальний notifier, Worker чи Google Drive. */
+const SOURCE_TEXT = { local: 'кожні 30 хв', cloud: 'з комп’ютера через хмару', drive: 'з комп’ютера через Google Drive' } as const;
 
 /** Work → Laboratory VdM: сповіщення KupazhLab (заміси/склад) і перебіг настоювань. Лише перегляд. */
 export function LabView() {
@@ -37,29 +39,16 @@ export function LabView() {
         <a href={lab.cfg.appUrl} target="_blank" rel="noreferrer" className="text-sm text-indigo-600">Відкрити KupazhLab ↗</a>
       </div>
 
-      <div className="mb-4 flex items-center justify-between gap-2 rounded-2xl bg-surface p-3 text-sm shadow-sm">
-        <div className="min-w-0">
-          <div className="font-medium">Сповіщення · {state}</div>
-          <div className="truncate text-xs text-slate-500">
-            {lab.status === 'idle' && lab.lastOk ? `оновлено ${new Date(lab.lastOk).toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit' })}${lab.source === 'cloud' ? ' · з комп’ютера через хмару' : lab.source === 'drive' ? ' · з комп’ютера через Google Drive' : ' · кожні 30 хв'}` : lab.message ?? ''}
-          </div>
-        </div>
-        <Btn variant="soft" onClick={lab.refresh}>↻</Btn>
-      </div>
+      <StatusCard
+        title={`Сповіщення · ${state}`}
+        detail={lab.status === 'idle' && lab.lastOk ? `оновлено ${hhmm(lab.lastOk)} · ${SOURCE_TEXT[lab.source]}` : lab.message}
+        onRefresh={lab.refresh}
+      />
 
-      <div role="tablist" className="mb-4 flex gap-1 rounded-xl bg-slate-100 p-1">
-        {GROUPS.map((g) => {
-          const all = inGroup(g.id);
-          const nCrit = all.filter((i) => i.level === 'critical').length;
-          return (
-            <button key={g.id} role="tab" aria-selected={group === g.id} onClick={() => setGroup(g.id)}
-              className={cx('flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg text-sm', group === g.id ? 'bg-surface font-semibold text-indigo-600 shadow-sm' : 'text-slate-500')}>
-              {g.label}
-              {all.length > 0 && <span className={cx('rounded-full px-2 text-xs font-bold', nCrit > 0 ? 'bg-rose-500 text-white' : 'bg-amber-100 text-amber-700')}>{all.length}</span>}
-            </button>
-          );
-        })}
-      </div>
+      <SubTabs label="Laboratory" value={group} onChange={setGroup} className="" tabs={GROUPS.map((g) => {
+        const all = inGroup(g.id);
+        return { ...g, badge: all.some((i) => i.level === 'critical') ? all.length : 0, count: all.length };
+      })} />
 
       {group === 'batches' && lab.infusions.length > 0 && (
         <section className="mb-4" aria-label="Настоювання в процесі">

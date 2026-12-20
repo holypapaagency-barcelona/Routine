@@ -1,3 +1,5 @@
+import { readJson, writeJson } from './local';
+
 /** «Коридор сповіщень»: сповіщення дозволені лише в проміжку [start, end) за місцевим часом; поза ним — тихий режим. Типово 08:00–23:30. */
 export interface NotifyWindow { start: string; end: string }
 export const DEFAULT_WINDOW: NotifyWindow = { start: '08:00', end: '23:30' };
@@ -15,14 +17,12 @@ export const validWindow = (w: unknown): w is NotifyWindow => {
 const WINDOW_KEY = 'routine.notify.window';
 /** Коридор на цьому пристрої (копія з Worker; типовий, якщо ще немає). */
 export function loadWindow(): NotifyWindow {
-  try {
-    const w = JSON.parse(localStorage.getItem(WINDOW_KEY) ?? 'null') as unknown;
-    return validWindow(w) ? { start: w.start, end: w.end } : DEFAULT_WINDOW;
-  } catch { return DEFAULT_WINDOW; }
+  const w = readJson<unknown>(WINDOW_KEY, null);
+  return validWindow(w) ? { start: w.start, end: w.end } : DEFAULT_WINDOW;
 }
 /** Зберегти коридор на цьому пристрої. */
 export function storeWindow(w: NotifyWindow) {
-  try { localStorage.setItem(WINDOW_KEY, JSON.stringify(w)); } catch { /* ignore */ }
+  writeJson(WINDOW_KEY, w);
 }
 
 /** Чи тихий режим у момент `ms` (хвилини доби — у поясі `tz`; без поясу — пояс пристрою). */

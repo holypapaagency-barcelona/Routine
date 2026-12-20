@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { readJson, readText, writeJson, writeText } from './lib/local';
 import { pushNotice } from './lib/notice';
 import { usePoll } from './components/usePoll';
 
@@ -34,12 +35,12 @@ interface Api {
 }
 
 const loadCfg = (): Cfg => {
-  try { return { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(CFG_KEY) ?? '{}') as Partial<Cfg>) }; } catch { return DEFAULTS; }
+  return { ...DEFAULTS, ...readJson<Partial<Cfg>>(CFG_KEY, {}) };
 };
 const loadSet = (key: string): Set<string> | null => {
-  try { const raw = localStorage.getItem(key); return raw === null ? null : new Set(JSON.parse(raw) as string[]); } catch { return null; }
+  return readText(key) === null ? null : new Set(readJson<string[]>(key, []));
 };
-const saveSet = (key: string, s: ReadonlySet<string>) => { try { localStorage.setItem(key, JSON.stringify([...s])); } catch { /* ignore */ } };
+const saveSet = (key: string, s: ReadonlySet<string>) => writeJson(key, [...s]);
 
 /** Id з `ids`, яких немає в `seen`. */
 export const newIds = (ids: readonly string[], seen: ReadonlySet<string>): string[] => ids.filter((i) => !seen.has(i));
@@ -113,10 +114,10 @@ export function VdmProvider({ children }: { children: ReactNode }) {
       isUnseen: (id) => !viewedRef.current.has(id),
       setCfg: (c) => {
         const changed = c.siteUrl !== cfgRef.current.siteUrl || c.token !== cfgRef.current.token;
-        setCfgState(c); try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } catch { /* ignore */ }
+        setCfgState(c); writeJson(CFG_KEY, c);
         if (changed) { // інший сайт чи токен: стара історія не має сповіщати, а чужі «бачені» не мають ховати нове
           notified.current = null; hadViewed.current = false; setViewed(new Set()); setMessages([]); setOrders([]);
-          try { localStorage.removeItem(NOTIFIED_KEY); localStorage.removeItem(VIEWED_KEY); } catch { /* ignore */ }
+          writeText(NOTIFIED_KEY, null); writeText(VIEWED_KEY, null);
           setStatus(c.token ? 'loading' : 'unset');
         }
       },

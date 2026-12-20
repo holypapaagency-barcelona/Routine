@@ -1,4 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { readJson } from './lib/local';
+import { serial } from './lib/serial';
+import { useStoredConfig } from './components/useStoredConfig';
 import { AUTO_SYNC_MS } from './lib/autosync';
 import { DriveError, failure, type SyncStatus } from './lib/drive';
 import { pool } from './lib/pool';
@@ -10,7 +13,6 @@ import { createCard, getCard, listBoards, listCards, listLists, planTrello, putC
 import { useStore } from './store';
 
 const KEY = 'routine.trello.v1';
-export type TrelloStatus = SyncStatus;
 interface Cfg {
   enabled: boolean; key: string; token: string; boards: string[]; targetList?: string;
   knownBoards: TrelloBoard[]; knownLists: TrelloList[]; lastSync?: number;
@@ -19,7 +21,7 @@ interface Cfg {
 export interface TrelloResult { imported: number; pulled: number; pushed: number; created: number; removed: number }
 
 interface Api {
-  status: TrelloStatus; message?: string; cfg: Cfg; last?: TrelloResult;
+  status: SyncStatus; message?: string; cfg: Cfg; last?: TrelloResult;
   connect(key: string, token: string): Promise<void>;
   disconnect(): void;
   /** Відкриті картки без терміну на синхронізованих дошках. */
@@ -32,43 +34,30 @@ interface Api {
 }
 
 const empty: Cfg = { enabled: false, key: '', token: '', boards: [], knownBoards: [], knownLists: [] };
-const load = (): Cfg => {
-  try { const c = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Cfg> | null; if (c) return { ...empty, ...c }; } catch { /* ignore */ }
-  return empty;
-};
+const load = (): Cfg => ({ ...empty, ...readJson<Partial<Cfg>>(KEY, {}) });
 
 const Ctx = createContext<Api | null>(null);
 
 /** Двостороння синхронізація карток Trello з терміном і разових справ. */
 export function TrelloProvider({ children }: { children: ReactNode }) {
   const { data, move, setStatus: setOccStatus, upsertItem, deleteItem } = useStore();
-  const [cfg, setCfg] = useState<Cfg>(load);
-  const [status, setStatus] = useState<TrelloStatus>(cfg.enabled ? 'idle' : 'off');
+  const [cfg, cfgRef, save] = useStoredConfig(KEY, load);
+  const [status, setStatus] = useState<SyncStatus>(cfg.enabled ? 'idle' : 'off');
   const [message, setMessage] = useState<string>();
   const [last, setLast] = useState<TrelloResult>();
   const [undatedCards, setUndated] = useState<TrelloCard[]>([]);
   const dataRef = useRef(data); dataRef.current = data;
-  const cfgRef = useRef(cfg); cfgRef.current = cfg;
   const statusRef = useRef(status); statusRef.current = status;
-  const running = useRef(false);
-  const queued = useRef(false);
-
-  const save = useCallback((patch: Partial<Cfg>) => {
-    const n = { ...cfgRef.current, ...patch };
-    cfgRef.current = n; setCfg(n);
-    try { localStorage.setItem(KEY, JSON.stringify(n)); } catch { /* ignore */ }
-  }, []);
 
   const fail = useCallback((e: unknown) => {
     const f = failure(e, 'Помилка Trello');
     setMessage(f.message); setStatus(f.status);
   }, []);
 
-  const run = useCallback(async () => {
+  const run = useMemo(() => serial(async () => {
     const c = cfgRef.current;
     if (!c.enabled || !c.key || !c.token || statusRef.current === 'needs-auth') return;
-    if (running.current) { queued.current = true; return; }
-    running.current = true; setStatus('syncing'); setMessage(undefined);
+    setStatus('syncing'); setMessage(undefined);
     const auth = { key: c.key, token: c.token };
     try {
       const target = c.knownLists.find((l) => l.id === c.targetList);
@@ -110,11 +99,7 @@ export function TrelloProvider({ children }: { children: ReactNode }) {
       save({ lastSync: Date.now() });
       setStatus('idle');
     } catch (e) { fail(e); }
-    finally {
-      running.current = false;
-      if (queued.current) { queued.current = false; void run(); }
-    }
-  }, [save, fail, move, setOccStatus, upsertItem, deleteItem]);
+  }), [cfgRef, save, fail, move, setOccStatus, upsertItem, deleteItem]);
 
   const refreshMeta = useCallback(() => {
     const c = cfgRef.current;

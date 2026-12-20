@@ -1,3 +1,5 @@
+import { readJson, writeJson, writeText } from './local';
+
 /** Таймер справи: чиста арифметика на мітках часу (переживає сон вкладки й перезавантаження). */
 export const ALARM_EVERY_MS = 5 * 60_000;
 
@@ -72,20 +74,16 @@ const validTimer = (t: unknown): t is TimerState => !!t && typeof t === 'object'
 
 /** Запущені таймери (їх може бути кілька). Старий формат з одним таймером підхоплюється й переноситься. */
 export function loadTimers(): TimerState[] {
-  try {
-    const list = JSON.parse(localStorage.getItem(LIST_KEY) ?? 'null') as unknown;
-    if (Array.isArray(list)) return list.filter(validTimer);
-    const old = JSON.parse(localStorage.getItem(LEGACY_KEY) ?? 'null') as unknown;
-    return validTimer(old) ? [old] : [];
-  } catch { return []; }
+  const list = readJson<unknown>(LIST_KEY, null);
+  if (Array.isArray(list)) return list.filter(validTimer);
+  const old = readJson<unknown>(LEGACY_KEY, null);
+  return validTimer(old) ? [old] : [];
 }
 
 /** Зберігає список таймерів (і прибирає старий формат). */
 export function saveTimers(list: readonly TimerState[]) {
-  try {
-    localStorage.removeItem(LEGACY_KEY);
-    if (list.length) localStorage.setItem(LIST_KEY, JSON.stringify(list)); else localStorage.removeItem(LIST_KEY);
-  } catch { /* ignore */ }
+  writeText(LEGACY_KEY, null);
+  if (list.length) writeJson(LIST_KEY, list); else writeText(LIST_KEY, null);
 }
 
 /** Додає/оновлює таймер за ключем, зберігаючи порядок запуску. */

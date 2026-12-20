@@ -11,7 +11,10 @@ import { useTrello } from '../trello';
 import { fetchLead, saveLead, fetchWindow, saveWindow, disablePush, enablePush, fetchPicksPrefs, loadPicksPrefs, pushConfigured, pushEnabled, pushSupported, savePicksPrefs, sendTestPush } from '../lib/push';
 import { loadWindow, validWindow, type NotifyWindow } from '../lib/quiet';
 import { MAX_LEAD_MIN, loadLead, validLead, type PicksPrefs } from '../lib/reminders';
-import { Btn } from './ui';
+import { Btn, Disclosure, STATUS_TEXT, SubTabs, hhmm } from './ui';
+
+/** У Trello «потрібен вхід» означає недійсні ключ або токен. */
+const TRELLO_TEXT = { ...STATUS_TEXT, 'needs-auth': 'Ключ або токен недійсні' };
 
 const PERM_TEXT: Record<Perm, string> = {
   granted: 'Дозволено.',
@@ -20,18 +23,16 @@ const PERM_TEXT: Record<Perm, string> = {
   unsupported: 'Браузер не вміє — лише в додатку.',
 };
 
-const SYNC_TEXT = { off: 'Вимкнено', idle: 'Синхронізовано', syncing: 'Синхронізація…', 'needs-auth': 'Потрібен вхід у Google', offline: 'Немає мережі — синхронізується пізніше', error: 'Помилка' } as const;
 
 function SyncSection() {
   const s = useSync();
   const [id, setId] = useState(s.clientId);
   return (
-    <details className="group pb-2">
-      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 font-semibold [&::-webkit-details-marker]:hidden"><span>☁️ Google Drive (синхронізація)</span><span className="text-slate-400 transition-transform group-open:rotate-90" aria-hidden>›</span></summary>
+    <Disclosure title="☁️ Google Drive (синхронізація)">
       <p className="mb-3 text-sm text-slate-500">Спільні дані на всіх пристроях (прихована папка на Drive).</p>
       {s.enabled ? (
         <>
-          <p className="mb-1 text-sm"><b>{SYNC_TEXT[s.status]}</b>{s.lastSync && s.status === 'idle' ? ` · ${new Date(s.lastSync).toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit' })}` : ''}</p>
+          <p className="mb-1 text-sm"><b>{STATUS_TEXT[s.status]}</b>{s.lastSync && s.status === 'idle' ? ` · ${hhmm(s.lastSync)}` : ''}</p>
           {s.message && <p className="mb-2 text-sm text-rose-600">{s.message}</p>}
           <div className="flex flex-wrap gap-2">
             <Btn variant="soft" disabled={s.status === 'syncing'} onClick={s.syncNow}>{s.status === 'needs-auth' ? 'Увійти знову' : '↻ Синхронізувати'}</Btn>
@@ -46,7 +47,7 @@ function SyncSection() {
           <p className="mt-2 text-xs text-slate-400">Client ID — див. README.</p>
         </>
       )}
-    </details>
+    </Disclosure>
   );
 }
 
@@ -197,14 +198,12 @@ function PushSection() {
 
 function CalendarSection() {
   const c = useCalendar();
-  const text = { off: 'Вимкнено', idle: 'Синхронізовано', syncing: 'Оновлення календаря…', 'needs-auth': 'Потрібен вхід у Google', offline: 'Немає мережі', error: 'Помилка' } as const;
   return (
-    <details className="group pb-2">
-      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 font-semibold [&::-webkit-details-marker]:hidden"><span>📅 Google Календар</span><span className="text-slate-400 transition-transform group-open:rotate-90" aria-hidden>›</span></summary>
+    <Disclosure title="📅 Google Календар">
       <p className="mb-3 text-sm text-slate-500">Двостороння синхронізація з основним календарем, кожні 5 хв.</p>
       {c.cfg.enabled ? (
         <>
-          <p className="mb-1 text-sm"><b>{text[c.status]}</b>{c.cfg.lastSync && c.status === 'idle' ? ` · ${new Date(c.cfg.lastSync).toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit' })}` : ''}{c.last && c.status === 'idle' ? ` · у календар +${c.last.created} ~${c.last.updated} −${c.last.deleted}; з календаря: перенесено ${c.last.moved}, пропущено ${c.last.skipped}, нових ${c.last.imported}; змін у події календаря ${c.last.pushedBack}` : ''}</p>
+          <p className="mb-1 text-sm"><b>{STATUS_TEXT[c.status]}</b>{c.cfg.lastSync && c.status === 'idle' ? ` · ${hhmm(c.cfg.lastSync)}` : ''}{c.last && c.status === 'idle' ? ` · у календар +${c.last.created} ~${c.last.updated + c.last.pushedBack} −${c.last.deleted} · з календаря ${c.last.moved + c.last.skipped + c.last.imported}` : ''}</p>
           {c.message && <p className="mb-2 text-sm text-rose-600">{c.message}</p>}
           <label className="mb-3 flex items-center gap-2 text-sm">Горизонт:
             <select value={c.cfg.days} onChange={(e) => c.setDays(Number(e.target.value))} className="h-10 rounded-xl border border-slate-200 bg-surface px-2">
@@ -220,7 +219,7 @@ function CalendarSection() {
       ) : (
         <Btn variant="primary" onClick={c.enable}>Підключити Google Календар</Btn>
       )}
-    </details>
+    </Disclosure>
   );
 }
 
@@ -232,15 +231,13 @@ function TrelloSection() {
   const { enabled } = t.cfg;
   const { refreshMeta } = t;
   useEffect(() => { if (enabled) refreshMeta(); }, [enabled, refreshMeta]);
-  const text = { off: 'Вимкнено', idle: 'Синхронізовано', syncing: 'Синхронізація…', 'needs-auth': 'Ключ або токен недійсні', offline: 'Немає мережі', error: 'Помилка' } as const;
   const input = 'mb-2 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-indigo-500';
   return (
-    <details className="group pb-2">
-      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 font-semibold [&::-webkit-details-marker]:hidden"><span>📋 Trello</span><span className="text-slate-400 transition-transform group-open:rotate-90" aria-hidden>›</span></summary>
+    <Disclosure title="📋 Trello">
       <p className="mb-3 text-sm text-slate-500">Картки з терміном ↔ справи, в обидва боки. У Trello нічого не видаляється.</p>
       {t.cfg.enabled ? (
         <>
-          <p className="mb-1 text-sm"><b>{text[t.status]}</b>{t.cfg.lastSync && t.status === 'idle' ? ` · ${new Date(t.cfg.lastSync).toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit' })}` : ''}{t.last && t.status === 'idle' ? ` · нових ${t.last.imported}, змін з Trello ${t.last.pulled}, у Trello ${t.last.pushed + t.last.created}` : ''}</p>
+          <p className="mb-1 text-sm"><b>{TRELLO_TEXT[t.status]}</b>{t.cfg.lastSync && t.status === 'idle' ? ` · ${hhmm(t.cfg.lastSync)}` : ''}{t.last && t.status === 'idle' ? ` · нових ${t.last.imported}, змін з Trello ${t.last.pulled}, у Trello ${t.last.pushed + t.last.created}` : ''}</p>
           {t.message && <p className="mb-2 text-sm text-rose-600">{t.message}</p>}
           <div className="mb-3">
             <div className="mb-1 flex items-center justify-between text-xs font-medium text-slate-500"><span>Дошки для синхронізації</span><button className="text-indigo-600" onClick={t.refreshMeta}>оновити список</button></div>
@@ -283,21 +280,17 @@ function TrelloSection() {
           <p className="mt-2 text-xs text-slate-400">Ключ і токен — лише в цьому браузері.</p>
         </>
       )}
-    </details>
+    </Disclosure>
   );
 }
 
 function ThemeSection() {
   const [theme, setState] = useState<Theme>(loadTheme);
-  const pick = (t: Theme) => { setTheme(t); setState(t); };
+  const pick = (v: Theme) => { setTheme(v); setState(v); };
   return (
     <section className="rounded-2xl bg-surface p-4 shadow-sm">
       <h3 className="mb-2 font-semibold">Тема</h3>
-      <div role="group" aria-label="Тема" className="flex gap-1 rounded-xl bg-slate-200/70 p-1">
-        {([['light', '☀️ Світла'], ['dark', '🌙 Темна']] as const).map(([id, label]) => (
-          <button key={id} aria-pressed={theme === id} onClick={() => pick(id)} className={`min-h-11 flex-1 rounded-lg text-sm ${theme === id ? 'bg-surface font-semibold shadow-sm' : 'text-slate-500'}`}>{label}</button>
-        ))}
-      </div>
+      <SubTabs label="Тема" value={theme} onChange={pick} className="mb-0" tabs={[{ id: 'light', label: '☀️ Світла' }, { id: 'dark', label: '🌙 Темна' }]} />
     </section>
   );
 }

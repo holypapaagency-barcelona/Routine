@@ -6,7 +6,9 @@
 ```bash
 npm install
 npm run dev            # http://localhost:5173 (+ адреса в мережі)
-npm test               # Vitest: розклад, статистика, нагадування, таймер, календар, Trello, злиття, push
+npm test               # Vitest: логіка (розклад, прогрес, нагадування, таймер, календар, Trello, злиття, сховище),
+                       # стан і сценарії користувача в happy-dom (src/App.test.tsx), HTTP і cron Worker (push-worker/src/index.test.ts)
+npm run coverage       # те саме + звіт покриття; тести не читають .env.local і не ходять у мережу (vitest.config.ts)
 npm run typecheck      # tsc -b
 npm run build          # перевірка типів + збірка (BASE=/Routine/ для GitHub Pages)
 ```

@@ -16,7 +16,7 @@ import { useReminders } from './components/useReminders';
 import { useSession } from './components/useSession';
 import { usePushSync } from './components/usePushSync';
 import { ReminderDialog, TimerBars } from './components/SessionUi';
-import { SubTabs, cx } from './components/ui';
+import { STATUS_TEXT, SubTabs, cx } from './components/ui';
 import { usePhone } from './components/usePhone';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { useSync } from './sync';
@@ -100,7 +100,7 @@ export function App() {
       <main className="safe-t flex-1 overflow-y-auto px-4 pb-28 pt-4 md:px-8 md:pb-8 md:pt-6">
         {sync.enabled && (
           <button onClick={sync.syncNow} className={cx('mb-3 ml-auto flex items-center gap-1.5 rounded-full px-3 py-1 text-xs', sync.status === 'idle' ? 'bg-emerald-50 text-emerald-700' : sync.status === 'syncing' ? 'bg-slate-100 text-slate-600' : 'bg-amber-50 text-amber-800')}>
-            ☁ {{ idle: 'Синхронізовано', syncing: 'Синхронізація…', 'needs-auth': 'Увійти в Google', offline: 'Офлайн', error: 'Помилка синхронізації', off: '' }[sync.status]}
+            ☁ {STATUS_TEXT[sync.status]}
           </button>
         )}
         <ErrorBoundary key={tab}>

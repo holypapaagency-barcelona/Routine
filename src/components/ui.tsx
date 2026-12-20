@@ -1,5 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import type { Status } from '../types';
+import type { SyncStatus } from '../lib/drive';
 
 export const cx = (...a: (string | false | undefined | null)[]) => a.filter(Boolean).join(' ');
 
@@ -19,18 +20,55 @@ export function Btn({ variant = 'ghost', className, ...p }: ButtonHTMLAttributes
   );
 }
 
-/** Перемикач підвкладок усередині вкладки (Routine, Work). */
-export function SubTabs<T extends string>({ label, tabs, value, onChange }: { label: string; tabs: { id: T; label: string; badge?: number }[]; value: T; onChange: (id: T) => void }) {
+/** Підписи стану інтеграції (Drive, Календар, Trello). */
+export const STATUS_TEXT: Record<SyncStatus, string> = {
+  off: 'Вимкнено', idle: 'Синхронізовано', syncing: 'Синхронізація…', 'needs-auth': 'Потрібен вхід у Google', offline: 'Немає мережі', error: 'Помилка',
+};
+
+/** Час «ГГ:ХХ» для підписів «оновлено …». */
+export const hhmm = (ms: number) => new Date(ms).toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit' });
+
+/**
+ * Перемикач підвкладок (Routine, Work, Laboratory, Val del Mar, Прогрес, Тема).
+ * `badge` — червоний лічильник (потрібна увага), `count` — сірий (просто кількість).
+ */
+export function SubTabs<T extends string>({ label, tabs, value, onChange, className }: { label: string; tabs: { id: T; label: string; badge?: number; count?: number }[]; value: T; onChange: (id: T) => void; className?: string }) {
   return (
-    <div role="tablist" aria-label={label} className="mx-auto mb-4 flex max-w-2xl gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1">
+    <div role="tablist" aria-label={label} className={cx('mb-4 flex gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1', className ?? 'mx-auto max-w-2xl')}>
       {tabs.map((s) => (
         <button key={s.id} role="tab" aria-selected={value === s.id} onClick={() => onChange(s.id)}
-          className={cx('relative flex min-h-11 flex-1 items-center justify-center whitespace-nowrap rounded-lg px-2 text-[13px] sm:text-sm', value === s.id ? 'bg-surface font-semibold text-indigo-600 shadow-sm' : 'text-slate-500')}>
+          className={cx('relative flex min-h-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-[13px] sm:text-sm', value === s.id ? 'bg-surface font-semibold text-indigo-600 shadow-sm' : 'text-slate-500')}>
           {s.label}
-          {!!s.badge && <i className="ml-1.5 grid min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-bold not-italic leading-4 text-white">{s.badge > 99 ? '99+' : s.badge}</i>}
+          {!!s.badge && <i className="grid min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-bold not-italic leading-4 text-white">{s.badge > 99 ? '99+' : s.badge}</i>}
+          {!s.badge && !!s.count && <i className="rounded-full bg-slate-200 px-2 text-xs font-bold not-italic text-slate-600">{s.count}</i>}
         </button>
       ))}
     </div>
+  );
+}
+
+/** Картка стану джерела даних: «Назва · стан», деталі одним рядком і кнопка «↻» оновити вручну. */
+export function StatusCard({ title, detail, onRefresh, busy }: { title: string; detail?: string; onRefresh: () => void; busy?: boolean }) {
+  return (
+    <div className="mb-4 flex items-center justify-between gap-2 rounded-2xl bg-surface p-3 text-sm shadow-sm">
+      <div className="min-w-0">
+        <div className="font-medium">{title}</div>
+        {detail && <div className="truncate text-xs text-slate-500">{detail}</div>}
+      </div>
+      <Btn variant="soft" aria-label="Оновити" disabled={busy} onClick={onRefresh}>↻</Btn>
+    </div>
+  );
+}
+
+/** Розгортний рядок списку (налаштування інтеграцій у «Ще»): заголовок зі стрілкою, вміст по дотику. */
+export function Disclosure({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details className="group pb-2">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 font-semibold [&::-webkit-details-marker]:hidden">
+        <span>{title}</span><span className="text-slate-400 transition-transform group-open:rotate-90" aria-hidden>›</span>
+      </summary>
+      {children}
+    </details>
   );
 }
 

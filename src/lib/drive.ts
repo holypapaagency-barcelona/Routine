@@ -1,4 +1,5 @@
 import { parseDoc, type SyncDoc } from './merge';
+import { readJson, readText, writeJson, writeText } from './local';
 
 const SCOPE = 'openid email https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/calendar.events';
 const FILE_NAME = 'routine-data.json';
@@ -38,19 +39,17 @@ type Tok = { value: string; exp: number };
 
 /** Токен доступу живе ~1 год; зберігаємо його між запусками, щоб у цей час не входити знову. */
 function loadToken(): Tok | null {
-  try {
-    const t = JSON.parse(localStorage.getItem(TOKEN_KEY) ?? 'null') as Tok | null;
-    return t && typeof t.value === 'string' && t.exp > Date.now() ? t : null;
-  } catch { return null; }
+  const t = readJson<Tok | null>(TOKEN_KEY, null);
+  return t && typeof t.value === 'string' && t.exp > Date.now() ? t : null;
 }
 let tok: Tok | null = loadToken();
 const setTok = (t: Tok | null) => {
   tok = t;
-  try { if (t) localStorage.setItem(TOKEN_KEY, JSON.stringify(t)); else localStorage.removeItem(TOKEN_KEY); } catch { /* ignore */ }
+  if (t) writeJson(TOKEN_KEY, t); else writeText(TOKEN_KEY, null);
 };
 /** Останній акаунт: Google підтверджує вхід тихо, без вибору акаунта. */
-const emailHint = () => { try { return localStorage.getItem(HINT_KEY) ?? ''; } catch { return ''; } };
-const setHint = (e: string) => { try { if (e) localStorage.setItem(HINT_KEY, e); else localStorage.removeItem(HINT_KEY); } catch { /* ignore */ } };
+const emailHint = () => readText(HINT_KEY) ?? '';
+const setHint = (e: string) => writeText(HINT_KEY, e || null);
 
 /** Забути збережений токен (наступний запит отримає новий). */
 export const forgetToken = () => setTok(null);

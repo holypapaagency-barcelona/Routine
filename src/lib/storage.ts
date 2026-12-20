@@ -1,5 +1,6 @@
 import type { AppData, Item, Override, Recurrence, Status } from '../types';
 import { isDateStr, isTimeStr } from './date';
+import { readText, writeJson, writeText } from './local';
 
 const KEY = 'routine.v1';
 
@@ -78,28 +79,17 @@ export function parseData(raw: unknown): AppData {
 
 /** Дані з localStorage; пошкоджені — копія в окремий ключ і порожні дані. */
 export function load(): AppData {
-  try {
-    const txt = localStorage.getItem(KEY);
-    if (txt === null) return emptyData();
-    return parseData(JSON.parse(txt));
-  } catch {
-    // Пошкоджене сховище: зберігаємо копію, а не мовчки знищуємо.
-    try {
-      const bad = localStorage.getItem(KEY);
-      if (bad) localStorage.setItem(`${KEY}.corrupt.${Date.now()}`, bad);
-    } catch { /* ignore */ }
+  const txt = readText(KEY);
+  if (txt === null) return emptyData();
+  try { return parseData(JSON.parse(txt)); } catch {
+    writeText(`${KEY}.corrupt.${Date.now()}`, txt); // пошкоджене сховище: зберігаємо копію, а не мовчки знищуємо
     return emptyData();
   }
 }
 
 /** false — не вдалося зберегти (переповнене сховище / приватний режим). */
 export function save(data: AppData): boolean {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(data));
-    return true;
-  } catch {
-    return false;
-  }
+  return writeJson(KEY, data);
 }
 
 export const STORAGE_KEY = KEY;

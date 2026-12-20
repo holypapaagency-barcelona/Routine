@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FORM_LABEL, orderKey, useVdm, type VdmMessage, type VdmOrder } from '../vdm';
-import { Btn, cx } from './ui';
+import { Btn, StatusCard, SubTabs, cx, hhmm } from './ui';
 
 type Sub = 'messages' | 'orders';
 const FIELD_LABEL: Record<string, string> = {
@@ -83,7 +83,7 @@ export function VdmView() {
     </div>
   );
 
-  const tabs: { id: Sub; label: string; n: number }[] = [{ id: 'orders', label: '🛍️ Замовлення', n: v.orders.length }, { id: 'messages', label: '💌 Звернення', n: v.messages.length }];
+  const tabs: { id: Sub; label: string; count: number }[] = [{ id: 'orders', label: '🛍️ Замовлення', count: v.orders.length }, { id: 'messages', label: '💌 Звернення', count: v.messages.length }];
   return (
     <div className="mx-auto max-w-4xl">
       <div className="mb-3 flex items-center justify-between gap-2">
@@ -97,27 +97,12 @@ export function VdmView() {
           {setup}
         </div>
       ) : (
-        <div className="mb-4 flex items-center justify-between gap-2 rounded-2xl bg-surface p-3 text-sm shadow-sm">
-          <div className="min-w-0">
-            <div className="font-medium">Сайт · {state}</div>
-            <div className="truncate text-xs text-slate-500">
-              {v.status === 'idle' && v.lastOk ? `оновлено ${new Date(v.lastOk).toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit' })} · кожну годину` : v.message ?? ''}
-            </div>
-          </div>
-          <Btn variant="soft" onClick={v.refresh}>↻</Btn>
-        </div>
+        <StatusCard title={`Сайт · ${state}`} detail={v.status === 'idle' && v.lastOk ? `оновлено ${hhmm(v.lastOk)} · кожну годину` : v.message} onRefresh={v.refresh} />
       )}
 
       {v.cfg.token && (
         <>
-          <div role="tablist" className="mb-4 flex gap-1 rounded-xl bg-slate-100 p-1">
-            {tabs.map((t) => (
-              <button key={t.id} role="tab" aria-selected={sub === t.id} onClick={() => setSub(t.id)}
-                className={cx('flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg text-sm', sub === t.id ? 'bg-surface font-semibold text-indigo-600 shadow-sm' : 'text-slate-500')}>
-                {t.label}{t.n > 0 && <span className="rounded-full bg-slate-200 px-2 text-xs font-bold text-slate-600">{t.n}</span>}
-              </button>
-            ))}
-          </div>
+          <SubTabs label="Val del Mar" value={sub} onChange={setSub} className="" tabs={tabs} />
           {v.status === 'idle' && sub === 'messages' && v.messages.length === 0 && <p className="mb-4 rounded-2xl bg-emerald-50 p-3 text-sm text-emerald-700">Звернень ще немає.</p>}
           {v.status === 'idle' && sub === 'orders' && v.orders.length === 0 && <p className="mb-4 rounded-2xl bg-emerald-50 p-3 text-sm text-emerald-700">Замовлень ще немає.</p>}
           <div className="flex flex-col gap-2">

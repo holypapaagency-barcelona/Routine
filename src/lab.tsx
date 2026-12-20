@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { readJson, writeJson } from './lib/local';
 import { pushNotice } from './lib/notice';
 import { downloadJson, findFile, uploadJson } from './lib/drive';
 import { fetchLab, pushConfigured } from './lib/push';
@@ -42,10 +43,10 @@ interface Api {
 }
 
 const loadCfg = (): Cfg => {
-  try { return { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(CFG_KEY) ?? '{}') as Partial<Cfg>) }; } catch { return DEFAULTS; }
+  return { ...DEFAULTS, ...readJson<Partial<Cfg>>(CFG_KEY, {}) };
 };
 const loadSeen = (): Set<string> => {
-  try { return new Set(JSON.parse(localStorage.getItem(SEEN_KEY) ?? '[]') as string[]); } catch { return new Set(); }
+  return new Set(readJson<string[]>(SEEN_KEY, []));
 };
 
 /** Сповіщення, яких не було в попередньому опитуванні; `seenNext` — увесь поточний набір id (тож зникле й повернене сповіщення спрацює знову). */
@@ -77,7 +78,7 @@ export function LabProvider({ children }: { children: ReactNode }) {
     setStatus('idle'); setMessage(undefined); setLastOk(ts);
     const { fresh, seenNext } = pickNew(list, seen.current);
     seen.current = seenNext;
-    try { localStorage.setItem(SEEN_KEY, JSON.stringify([...seenNext])); } catch { /* ignore */ }
+    writeJson(SEEN_KEY, [...seenNext]);
     // Критичні + етапи настоювань (половина / завтра / сьогодні) — як і push із Worker.
     const crit = fresh.filter((i) => i.level === 'critical' || i.id.startsWith('infusion:'));
     if (crit.length > 0 && crit.length <= 3) for (const i of crit) pushNotice({ title: `🧪 ${i.title}`, body: i.body });
@@ -146,7 +147,7 @@ export function LabProvider({ children }: { children: ReactNode }) {
   const api = useMemo<Api>(() => ({
     items, infusions, status, message, lastOk, source, cfg,
     critical: items.filter((i) => i.level === 'critical').length,
-    setCfg: (c) => { setCfgState(c); try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } catch { /* ignore */ } },
+    setCfg: (c) => { setCfgState(c); writeJson(CFG_KEY, c); },
     refresh: () => void refresh(),
   }), [items, infusions, status, message, lastOk, source, cfg, refresh]);
 

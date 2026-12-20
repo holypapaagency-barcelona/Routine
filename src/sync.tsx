@@ -1,8 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AUTO_SYNC_MS } from './lib/autosync';
 import { DriveError, download, failure, findFile, forgetToken, getToken, revoke, upload, type SyncStatus } from './lib/drive';
+import { readJson } from './lib/local';
+import { merge, sameDoc, toDoc, type SyncDoc } from './lib/merge';
+import { serial } from './lib/serial';
 import { usePoll } from './components/usePoll';
-import { merge, sameDoc, toDoc } from './lib/merge';
+import { useStoredConfig } from './components/useStoredConfig';
 import { useStore } from './store';
 
 const CFG_KEY = 'routine.sync.v1';
@@ -22,71 +25,51 @@ interface SyncApi {
   syncNow(): void;
 }
 
-function loadCfg(): Config {
-  try {
-    const c = JSON.parse(localStorage.getItem(CFG_KEY) ?? 'null') as Partial<Config> | null;
-    if (c && typeof c.clientId === 'string') return { enabled: !!c.enabled, clientId: c.clientId || ENV_CLIENT, fileId: c.fileId, lastSync: c.lastSync };
-  } catch { /* ignore */ }
-  return { enabled: false, clientId: ENV_CLIENT };
-}
+const loadCfg = (): Config => {
+  const c = readJson<Partial<Config> | null>(CFG_KEY, null);
+  return c && typeof c.clientId === 'string'
+    ? { enabled: !!c.enabled, clientId: c.clientId || ENV_CLIENT, fileId: c.fileId, lastSync: c.lastSync }
+    : { enabled: false, clientId: ENV_CLIENT };
+};
 
 const Ctx = createContext<SyncApi | null>(null);
 
 /** Синхронізація даних через Google Drive (прихована папка додатка), злиття за часом змін. */
 export function SyncProvider({ children }: { children: ReactNode }) {
   const { data, applyRemote } = useStore();
-  const [cfg, setCfg] = useState<Config>(loadCfg);
+  const [cfg, cfgRef, save] = useStoredConfig(CFG_KEY, loadCfg);
   const [status, setStatus] = useState<SyncStatus>(cfg.enabled ? 'idle' : 'off');
   const [message, setMessage] = useState<string>();
-
   const dataRef = useRef(data); dataRef.current = data;
-  const cfgRef = useRef(cfg); cfgRef.current = cfg;
   const statusRef = useRef(status); statusRef.current = status;
-  const running = useRef(false);
-  const queued = useRef(false);
 
-  const updateCfg = useCallback((patch: Partial<Config>) => {
-    const next = { ...cfgRef.current, ...patch };
-    cfgRef.current = next;
-    setCfg(next);
-    try { localStorage.setItem(CFG_KEY, JSON.stringify(next)); } catch { /* ignore */ }
-  }, []);
-
-  const sync = useCallback(async (interactive = false) => {
+  // Один цикл: завантажити файл → злити з локальним → застосувати віддалене → вивантажити, якщо щось змінилось.
+  const sync = useMemo(() => serial<boolean>(async (interactive = false) => {
     const { enabled, clientId } = cfgRef.current;
-    if (!enabled || !clientId) return;
-    if (!interactive && statusRef.current === 'needs-auth') return;
-    if (running.current) { queued.current = true; return; }
-    running.current = true;
-    setStatus('syncing');
-    setMessage(undefined);
+    if (!enabled || !clientId || (!interactive && statusRef.current === 'needs-auth')) return;
+    setStatus('syncing'); setMessage(undefined);
     try {
       await getToken(clientId, interactive);
       let fileId = cfgRef.current.fileId ?? (await findFile(clientId));
-      let remote = null;
+      let remote: SyncDoc | null = null;
       if (fileId) {
-        try { remote = await download(clientId, fileId); }
-        catch (e) {
+        try { remote = await download(clientId, fileId); } catch (e) {
           if (!(e instanceof DriveError && e.kind === 'notfound')) throw e;
           fileId = await findFile(clientId); // збережений id застарів (файл видалено)
           remote = fileId ? await download(clientId, fileId) : null;
         }
       }
       const local = dataRef.current;
-      const merged = remote ? merge(local, remote) : local;
-      const mergedDoc = toDoc(merged);
+      const mergedDoc = toDoc(remote ? merge(local, remote) : local);
       if (remote && !sameDoc(mergedDoc, toDoc(local))) applyRemote(remote);
       if (!remote || !sameDoc(mergedDoc, remote)) fileId = await upload(clientId, fileId, mergedDoc);
-      updateCfg({ fileId: fileId ?? undefined, lastSync: Date.now() });
+      save({ fileId: fileId ?? undefined, lastSync: Date.now() });
       setStatus('idle');
     } catch (e) {
       const f = failure(e, 'Помилка синхронізації');
       setMessage(f.message); setStatus(f.status);
-    } finally {
-      running.current = false;
-      if (queued.current) { queued.current = false; void sync(); }
     }
-  }, [applyRemote, updateCfg]);
+  }), [applyRemote, cfgRef, save]);
 
   // Підтягуємо зміни на старті, при поверненні на вкладку, після відновлення мережі й кожні 5 хв.
   usePoll(() => void sync(), AUTO_SYNC_MS, cfg.enabled);
@@ -117,13 +100,13 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       const id = clientId.trim();
       if (!id) return;
       forgetToken();
-      updateCfg({ enabled: true, clientId: id, fileId: undefined });
+      save({ enabled: true, clientId: id, fileId: undefined });
       setStatus('idle');
       void sync(true);
     },
-    disconnect: () => { revoke(); updateCfg({ enabled: false, fileId: undefined, lastSync: undefined }); setStatus('off'); setMessage(undefined); },
+    disconnect: () => { revoke(); save({ enabled: false, fileId: undefined, lastSync: undefined }); setStatus('off'); setMessage(undefined); },
     syncNow: () => void sync(statusRef.current === 'needs-auth'),
-  }), [cfg, status, message, sync, updateCfg]);
+  }), [cfg, status, message, sync, save]);
 
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }

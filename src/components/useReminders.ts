@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { readJson, writeJson } from '../lib/local';
 import type { Occurrence } from '../types';
 import { addDays, fmtDay, nowTime, timeToMin, today } from '../lib/date';
 import { NOTICE_EVENT, type Notice } from '../lib/notice';
@@ -13,10 +14,8 @@ const FIRED_KEY = 'routine.fired.v1';
 
 /** Які нагадування вже показано сьогодні (переживає перезавантаження; з новим днем список порожній). */
 function loadFired(): Set<string> {
-  try {
-    const raw = JSON.parse(localStorage.getItem(FIRED_KEY) ?? '{}') as { day?: string; ids?: string[] };
-    return raw.day === today() ? new Set(raw.ids) : new Set();
-  } catch { return new Set(); }
+  const raw = readJson<{ day?: string; ids?: string[] }>(FIRED_KEY, {});
+  return raw.day === today() && Array.isArray(raw.ids) ? new Set(raw.ids) : new Set();
 }
 
 /** Перевіряє нагадування кожні 15 с і при поверненні на вкладку; рахує за місцевим годинником, тож зміна поясу й літній час не ламають розклад. */
@@ -66,7 +65,7 @@ export function useReminders() {
         void systemNotify(title, body, reminderId(o), { key: o.key, actions: [{ action: 'start', title: 'Почати' }, { action: 'finish', title: 'Завершити' }] });
       }
       for (const o of overdue) raise(overdueId(o, day), `⏰ Прострочено: ${o.item.title}`, `Trello · було ${fmtDay(o.date)}${o.time ? ` ${o.time}` : ''}`);
-      try { localStorage.setItem(FIRED_KEY, JSON.stringify({ day, ids: [...fired.current] })); } catch { /* ignore */ }
+      writeJson(FIRED_KEY, { day, ids: [...fired.current] });
     };
     tick();
     const iv = setInterval(tick, 15_000);

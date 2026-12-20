@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { readText, writeText } from '../lib/local';
 import type { Occurrence } from '../types';
 import { addDays, endOfWeek, fmtDay, today } from '../lib/date';
 import { occurrencesInRange } from '../lib/schedule';
@@ -6,7 +7,9 @@ import { tally } from '../lib/stats';
 import { useStore } from '../store';
 import { useTrello } from '../trello';
 import { OccRow } from './OccRow';
-import { Btn, Empty, cx } from './ui';
+import { Btn, Empty, STATUS_TEXT, StatusCard, cx, hhmm } from './ui';
+
+const TRELLO_TEXT = { ...STATUS_TEXT, 'needs-auth': 'Ключ або токен недійсні' };
 
 const BOARD_KEY = 'routine.work.board';
 
@@ -23,8 +26,8 @@ export function WorkView({ onOpen, onOpenSettings }: { onOpen: (o: Occurrence) =
 
   // Перемикач: усі картки, далі по одній кнопці на кожну синхронізовану дошку.
   const boards = trello.cfg.knownBoards.filter((b) => trello.cfg.boards.includes(b.id));
-  const [picked, setPicked] = useState<string>(() => localStorage.getItem(BOARD_KEY) ?? 'all');
-  const pick = (id: string) => { setPicked(id); try { localStorage.setItem(BOARD_KEY, id); } catch { /* ignore */ } };
+  const [picked, setPicked] = useState<string>(() => readText(BOARD_KEY) ?? 'all');
+  const pick = (id: string) => { setPicked(id); writeText(BOARD_KEY, id); };
 
   const everything = useMemo(() => {
     const { occurrences } = occurrencesInRange(data.items, data.overrides, addDays(td, -30), addDays(td, 60));
@@ -43,7 +46,6 @@ export function WorkView({ onOpen, onOpenSettings }: { onOpen: (o: Occurrence) =
   ];
   const week = tally(all.filter((o) => o.date >= addDays(weekEnd, -6) && o.date <= td));
   const openCount = all.filter((o) => o.status === 'pending' && o.date >= td).length;
-  const syncText = { off: '', idle: 'Синхронізовано', syncing: 'Синхронізація…', 'needs-auth': 'Ключ/токен недійсні', offline: 'Немає мережі', error: 'Помилка' }[trello.status];
 
   const row = (o: Occurrence, showDate: boolean) => (
     <div key={o.key}>
@@ -64,17 +66,12 @@ export function WorkView({ onOpen, onOpenSettings }: { onOpen: (o: Occurrence) =
       </div>
 
       {trello.cfg.enabled ? (
-        <div className="mb-4 flex items-center justify-between gap-2 rounded-2xl bg-surface p-3 text-sm shadow-sm">
-          <div className="min-w-0">
-            <div className="font-medium">Trello · {syncText}</div>
-            <div className="truncate text-xs text-slate-500">
-              {trello.cfg.boards.length ? `${trello.cfg.boards.length} дошок` : 'Оберіть дошки в «Ще → Trello»'}
-              {trello.cfg.lastSync ? ` · ${new Date(trello.cfg.lastSync).toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit' })}` : ''}
-              {trello.message ? ` · ${trello.message}` : ''}
-            </div>
-          </div>
-          <Btn variant="soft" disabled={trello.status === 'syncing'} onClick={trello.syncNow}>↻</Btn>
-        </div>
+        <StatusCard
+          title={`Trello · ${TRELLO_TEXT[trello.status]}`}
+          detail={[trello.cfg.boards.length ? `${trello.cfg.boards.length} дошок` : 'Оберіть дошки в «Ще → Trello»', trello.cfg.lastSync && hhmm(trello.cfg.lastSync), trello.message].filter(Boolean).join(' · ')}
+          busy={trello.status === 'syncing'}
+          onRefresh={trello.syncNow}
+        />
       ) : (
         <button onClick={onOpenSettings} className="mb-4 w-full rounded-2xl border border-dashed border-indigo-300 bg-indigo-50/60 p-3 text-left text-sm text-indigo-700">
           Підключіть Trello, щоб робочі задачі синхронізувались у обидва боки → «Ще → Trello»

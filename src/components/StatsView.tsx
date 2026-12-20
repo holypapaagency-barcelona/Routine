@@ -6,7 +6,7 @@ import { occurrencesInRange } from '../lib/schedule';
 import { buckets, byCategory, countable, listCoverage, overallStreak, routineStats, tally, timeSpent, type Period } from '../lib/stats';
 import { useStore } from '../store';
 import { LEVEL_LABEL, LEVEL_TEXT, levelOf, pctOf } from '../lib/progress';
-import { Empty, cx } from './ui';
+import { Empty, SubTabs, cx } from './ui';
 import { fmtSpent } from '../lib/timer';
 
 const PERIODS: { id: Period; label: string; count: number; days: number }[] = [
@@ -44,11 +44,7 @@ export function StatsView() {
 
   return (
     <div className="mx-auto grid max-w-6xl items-start gap-4 lg:grid-cols-2">
-      <div className="flex gap-1 rounded-xl lg:col-span-2 bg-slate-200/70 p-1">
-        {PERIODS.map((p) => (
-          <button key={p.id} onClick={() => setPeriod(p.id)} className={cx('min-h-9 flex-1 rounded-lg text-sm font-medium', period === p.id ? 'bg-surface shadow-sm' : 'text-slate-600')}>{p.label}</button>
-        ))}
-      </div>
+      <SubTabs label="Період" value={period} onChange={setPeriod} className="mb-0 lg:col-span-2" tabs={PERIODS} />
 
       {!hasData ? <div className="lg:col-span-2"><Empty title="Поки немає даних для графіків" hint="Додайте рутини та відмічайте виконання — динаміка зʼявиться тут." /></div> : (
         <>

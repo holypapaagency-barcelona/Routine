@@ -1,4 +1,5 @@
 import { storeWindow, validWindow, type NotifyWindow } from './quiet';
+import { readJson, readText, writeJson, writeText } from './local';
 import type { Item, Override } from '../types';
 import { addDays, isTimeStr, parseDate, timeToMin } from './date';
 import { getToken } from './drive';
@@ -21,7 +22,7 @@ export interface PushEntry { id: string; at: number; title: string; body: string
 /** Браузер уміє Web Push (на iPhone — лише з іконки «На екрані Додому»). */
 export const pushSupported = () => typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && typeof Notification !== 'undefined';
 /** Push увімкнено на цьому пристрої. */
-export const pushEnabled = () => pushConfigured && localStorage.getItem(ON_KEY) === '1';
+export const pushEnabled = () => pushConfigured && readText(ON_KEY) === '1';
 
 /** Чиста функція: нагадування на найближчі дні — по одному на кожну невиконану справу з часом (`remindBefore: null` — без нього). */
 export function buildPushSchedule(items: Item[], overrides: Record<string, Override>, from: string, days: number, nowMs: number, picks: PicksPrefs = DEFAULT_PICKS_PREFS, lead = REMIND_LEAD_MIN): PushEntry[] {
@@ -70,7 +71,7 @@ export async function enablePush(): Promise<void> {
   if (!pushSupported()) throw new Error('Цей браузер не підтримує push. На iPhone: спершу «На екран Додому», iOS 16.4+');
   if ((await requestPermission()) !== 'granted') throw new Error('Сповіщення заборонені в налаштуваннях пристрою');
   await registerSubscription();
-  localStorage.setItem(ON_KEY, '1');
+  writeText(ON_KEY, '1');
 }
 
 /** Створює підписку, якщо її немає, і (пере)реєструє; безпечно повторювати. */
@@ -86,7 +87,7 @@ export async function registerSubscription(): Promise<void> {
 
 /** Вимикає push на цьому пристрої й видаляє підписку у Worker. */
 export async function disablePush(): Promise<void> {
-  localStorage.removeItem(ON_KEY);
+  writeText(ON_KEY, null);
   const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
   if (!sub) return;
   await call('POST', '/unsubscribe', { endpoint: sub.endpoint }).catch(() => undefined);
@@ -108,11 +109,11 @@ const parsePicks = (raw: unknown): PicksPrefs | null => {
 };
 /** Налаштування нагадування рутин на цьому пристрої (типові, якщо ще не змінювались). */
 export function loadPicksPrefs(): PicksPrefs {
-  try { return parsePicks(JSON.parse(localStorage.getItem(PICKS_PREFS_KEY) ?? 'null')) ?? DEFAULT_PICKS_PREFS; } catch { return DEFAULT_PICKS_PREFS; }
+  return parsePicks(readJson(PICKS_PREFS_KEY, null)) ?? DEFAULT_PICKS_PREFS;
 }
 /** Зберігає налаштування тут і у Worker (спільні для всіх пристроїв); подія будить usePushSync, щоб перебудувати розклад. */
 export async function savePicksPrefs(p: PicksPrefs): Promise<void> {
-  try { localStorage.setItem(PICKS_PREFS_KEY, JSON.stringify(p)); } catch { /* ignore */ }
+  writeJson(PICKS_PREFS_KEY, p);
   window.dispatchEvent(new Event('routine-picks-prefs'));
   if (remoteTimerOn()) await call('PUT', '/prefs', p);
 }
@@ -121,7 +122,7 @@ export const fetchPicksPrefs = async (): Promise<PicksPrefs | null> => {
   if (!remoteTimerOn()) return null;
   try {
     const p = parsePicks(await (await call('GET', '/prefs')).json());
-    if (p) try { localStorage.setItem(PICKS_PREFS_KEY, JSON.stringify(p)); } catch { /* сховище недоступне: діє до перезапуску */ }
+    if (p) writeJson(PICKS_PREFS_KEY, p);
     return p;
   } catch { return null; }
 };
