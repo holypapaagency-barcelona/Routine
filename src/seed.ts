@@ -29,13 +29,22 @@ export function ensureDefaultPicks(d: AppData): AppData {
 /** Демо-справи мають id `seed-N`, а власні — UUID, тож відрізняються однозначно. */
 export const isDemoId = (id: string): boolean => /^seed-\d+$/.test(id);
 
-/** Data without the demo items, their history and overrides; removed ids become tombstones so sync deletes them on other devices too. */
-export function withoutDemo(d: AppData, now: number): AppData {
-  const demo = d.items.filter((i) => isDemoId(i.id)).map((i) => i.id);
-  if (demo.length === 0) return d;
-  const gone = new Set(demo);
+/**
+ * Залишки старих версій, які більше не підтримуються: демо-справи та копії подій з додаткових календарів Google
+ * (тепер лише основний календар). Прибираються один раз під час запуску.
+ */
+export const isObsolete = (i: Item): boolean => isDemoId(i.id) || !!i.gcalCal;
+
+/**
+ * Дані без справ, що відповідають `drop`, разом з їхньою історією; видалені id стають tombstone,
+ * тож синхронізація прибирає їх і на інших пристроях. Нічого не знайдено → той самий об'єкт.
+ */
+export function withoutItems(d: AppData, drop: (i: Item) => boolean, now: number): AppData {
+  const ids = d.items.filter(drop).map((i) => i.id);
+  if (ids.length === 0) return d;
+  const gone = new Set(ids);
   const deleted = { ...d.deleted };
-  for (const id of demo) deleted[id] = now;
+  for (const id of ids) deleted[id] = now;
   const overrides: Record<string, Override> = {};
   for (const [k, o] of Object.entries(d.overrides)) if (!gone.has(k.split('|')[0] ?? '')) overrides[k] = o;
   return { ...d, items: d.items.filter((i) => !gone.has(i.id)), overrides, deleted };

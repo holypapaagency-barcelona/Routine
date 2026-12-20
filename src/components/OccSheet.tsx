@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Occurrence, Status } from '../types';
-import { addDays, fmtDay, isTimeStr } from '../lib/date';
+import { addDays, fmtDay, isDateStr, isTimeStr } from '../lib/date';
 import { STATUS_LABEL } from '../lib/schedule';
 import { useStore } from '../store';
 import { fmtSpent, remainingPlanMin } from '../lib/timer';
@@ -8,8 +8,10 @@ import { Btn, Field, Modal, STATUS_STYLE, cx, inputCls } from './ui';
 
 const STATUSES: Status[] = ['done', 'partial', 'skipped', 'pending'];
 
-/** Quick correction of a single occurrence: status, move to another day/time, duration. */
-/** `onContinue` — запустити таймер на решту запланованого часу; витрачене додається до вже записаного. */
+/**
+ * Картка однієї справи: статус, перенесення на інший день/час, тривалість.
+ * `onContinue` — запустити таймер на решту запланованого часу; витрачене додається до вже записаного.
+ */
 export function OccSheet({ occ, onClose, onEditItem, onContinue, running }: { occ: Occurrence; onClose: () => void; onEditItem: (id: string) => void; onContinue?: (o: Occurrence) => void; running?: boolean }) {
   const { setStatus, move, resetMove, patch } = useStore();
   const [date, setDate] = useState(occ.date);
@@ -19,7 +21,10 @@ export function OccSheet({ occ, onClose, onEditItem, onContinue, running }: { oc
   const timeOk = time === '' || isTimeStr(time);
   const durN = Number(dur);
   const durOk = Number.isFinite(durN) && durN >= 0 && durN <= 1440;
-  const dateOk = /^\d{4}-\d{2}-\d{2}$/.test(date);
+  const dateOk = isDateStr(date);
+  // «Почати» / «Продовжити»: таймер на решту плану (0 = секундомір).
+  const left = remainingPlanMin(occ.durationMin, occ.spentSec);
+  const canRun = !!onContinue && !occ.ghost && occ.status !== 'skipped' && (!!occ.spentSec || occ.status === 'pending');
 
   const apply = () => {
     if (!timeOk || !durOk || !dateOk) return;
@@ -47,14 +52,11 @@ export function OccSheet({ occ, onClose, onEditItem, onContinue, running }: { oc
       </div>
 
       {occ.spentSec ? <p className="mb-3 text-sm text-slate-500">⏱ Витрачено: <b>{fmtSpent(occ.spentSec)}</b>{occ.durationMin ? ` з ${occ.durationMin} хв` : ''}</p> : null}
-      {onContinue && !occ.ghost && occ.status !== 'skipped' && (occ.spentSec || occ.status === 'pending') ? (() => {
-        const left = remainingPlanMin(occ.durationMin, occ.spentSec);
-        return (
-          <Btn variant="primary" className="mb-3 min-h-12 w-full text-base" disabled={running} onClick={() => { onContinue({ ...occ, durationMin: left }); onClose(); }}>
-            ▶ {running ? 'Таймер уже йде' : occ.spentSec ? `Продовжити${left ? ` · ще ${left} хв` : ' · секундомір'}` : 'Почати'}
-          </Btn>
-        );
-      })() : null}
+      {canRun && (
+        <Btn variant="primary" className="mb-3 min-h-12 w-full text-base" disabled={running} onClick={() => { onContinue?.({ ...occ, durationMin: left }); onClose(); }}>
+          ▶ {running ? 'Таймер уже йде' : occ.spentSec ? `Продовжити${left ? ` · ще ${left} хв` : ' · секундомір'}` : 'Почати'}
+        </Btn>
+      )}
       <div className="mb-3 flex gap-2">
         <Btn variant="soft" className="flex-1" onClick={() => { move([occ], addDays(occ.date, 1), occ.time); onClose(); }}>→ Завтра</Btn>
         <Btn variant="soft" className="flex-1" onClick={() => { move([occ], addDays(occ.date, 7), occ.time); onClose(); }}>→ +7 днів</Btn>

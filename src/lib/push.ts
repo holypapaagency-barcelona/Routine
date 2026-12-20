@@ -8,18 +8,22 @@ import { DEFAULT_PICKS_PREFS, PICKS_KEY, REMIND_LEAD_MIN, reminderId, reminderTe
 import { occurrencesInRange } from './schedule';
 import type { LabInfusion } from '../lab';
 
-/** Worker address; when set, every alert comes from Routine VdM push and Google Calendar stays silent. */
+/** Адреса Worker; якщо задана, усі сповіщення йдуть push від Routine VdM, а Google Календар мовчить. */
 export const PUSH_URL = ((import.meta.env.VITE_PUSH_URL as string | undefined) ?? '').trim().replace(/\/$/, '');
 export const pushConfigured = PUSH_URL !== '';
+/** На скільки днів уперед публікуємо розклад нагадувань у Worker. */
 export const PUSH_HORIZON_DAYS = 14;
 const ON_KEY = 'routine.push.on';
 
+/** Запис розкладу для Worker (див. push-worker/src/core.ts `Entry`). */
 export interface PushEntry { id: string; at: number; title: string; body: string; key: string; tag: string; /** лише на телефони */ to?: 'phone' }
 
+/** Браузер уміє Web Push (на iPhone — лише з іконки «На екрані Додому»). */
 export const pushSupported = () => typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && typeof Notification !== 'undefined';
+/** Push увімкнено на цьому пристрої. */
 export const pushEnabled = () => pushConfigured && localStorage.getItem(ON_KEY) === '1';
 
-/** Pure: reminders for the next days, one per pending timed occurrence (`remindBefore: null` = none). */
+/** Чиста функція: нагадування на найближчі дні — по одному на кожну невиконану справу з часом (`remindBefore: null` — без нього). */
 export function buildPushSchedule(items: Item[], overrides: Record<string, Override>, from: string, days: number, nowMs: number, picks: PicksPrefs = DEFAULT_PICKS_PREFS): PushEntry[] {
   const { occurrences } = occurrencesInRange(items, overrides, from, addDays(from, days));
   const out: PushEntry[] = [];
@@ -60,7 +64,7 @@ async function call(method: string, path: string, body?: unknown): Promise<Respo
 
 const b64ToBytes = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(s.length / 4) * 4, '=')), (c) => c.charCodeAt(0));
 
-/** Subscribes this device (call from a tap) and registers it on the Worker. */
+/** Підписує цей пристрій (викликати з дотику) і реєструє його у Worker. */
 export async function enablePush(): Promise<void> {
   if (!pushConfigured) throw new Error('Push не налаштовано (VITE_PUSH_URL)');
   if (!pushSupported()) throw new Error('Цей браузер не підтримує push. На iPhone: спершу «На екран Додому», iOS 16.4+');
@@ -69,7 +73,7 @@ export async function enablePush(): Promise<void> {
   localStorage.setItem(ON_KEY, '1');
 }
 
-/** Creates the subscription if missing and (re)registers it; safe to repeat. */
+/** Створює підписку, якщо її немає, і (пере)реєструє; безпечно повторювати. */
 export async function registerSubscription(): Promise<void> {
   const reg = await navigator.serviceWorker.ready;
   let sub = await reg.pushManager.getSubscription();
@@ -80,6 +84,7 @@ export async function registerSubscription(): Promise<void> {
   await call('POST', '/subscribe', { subscription: sub.toJSON(), device: isPhoneDevice() ? 'phone' : 'desktop', tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
 }
 
+/** Вимикає push на цьому пристрої й видаляє підписку у Worker. */
 export async function disablePush(): Promise<void> {
   localStorage.removeItem(ON_KEY);
   const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
@@ -88,6 +93,7 @@ export async function disablePush(): Promise<void> {
   await sub.unsubscribe();
 }
 
+/** Замінює розклад нагадувань у Worker. */
 export const publishSchedule = (entries: PushEntry[]) => call('PUT', '/schedule', { items: entries }).then(() => undefined);
 /** Сповіщення Laboratory, які notifier.py на макбуку надіслав у Worker (для телефона). */
 export const fetchLab = async (): Promise<{ generated: number; items: { id: string; level: 'critical' | 'warning'; title: string; body: string }[]; infusions?: LabInfusion[] }> => (await call('GET', '/lab')).json();
@@ -95,11 +101,14 @@ export const fetchLab = async (): Promise<{ generated: number; items: { id: stri
 export const isPhoneDevice = () => typeof navigator !== 'undefined' && /iPhone|iPod|Android.+Mobile/i.test(navigator.userAgent);
 
 const PICKS_PREFS_KEY = 'routine.picks.prefs';
+/** Перевіряє налаштування нагадування рутин із будь-якого джерела; некоректні → null. */
+const parsePicks = (raw: unknown): PicksPrefs | null => {
+  const p = raw as Partial<PicksPrefs> | null;
+  return p && typeof p.on === 'boolean' && isTimeStr(p.time) ? { on: p.on, time: p.time } : null;
+};
+/** Налаштування нагадування рутин на цьому пристрої (типові, якщо ще не змінювались). */
 export function loadPicksPrefs(): PicksPrefs {
-  try {
-    const p = JSON.parse(localStorage.getItem(PICKS_PREFS_KEY) ?? 'null') as Partial<PicksPrefs> | null;
-    return p && typeof p.on === 'boolean' && typeof p.time === 'string' && isTimeStr(p.time) ? { on: p.on, time: p.time } : DEFAULT_PICKS_PREFS;
-  } catch { return DEFAULT_PICKS_PREFS; }
+  try { return parsePicks(JSON.parse(localStorage.getItem(PICKS_PREFS_KEY) ?? 'null')) ?? DEFAULT_PICKS_PREFS; } catch { return DEFAULT_PICKS_PREFS; }
 }
 /** Зберігає налаштування тут і у Worker (спільні для всіх пристроїв); подія будить usePushSync, щоб перебудувати розклад. */
 export async function savePicksPrefs(p: PicksPrefs): Promise<void> {
@@ -111,10 +120,9 @@ export async function savePicksPrefs(p: PicksPrefs): Promise<void> {
 export const fetchPicksPrefs = async (): Promise<PicksPrefs | null> => {
   if (!remoteTimerOn()) return null;
   try {
-    const p = (await (await call('GET', '/prefs')).json()) as Partial<PicksPrefs> | null;
-    if (!p || typeof p.on !== 'boolean' || typeof p.time !== 'string' || !isTimeStr(p.time)) return null;
-    try { localStorage.setItem(PICKS_PREFS_KEY, JSON.stringify({ on: p.on, time: p.time })); } catch { /* ignore */ }
-    return { on: p.on, time: p.time };
+    const p = parsePicks(await (await call('GET', '/prefs')).json());
+    if (p) try { localStorage.setItem(PICKS_PREFS_KEY, JSON.stringify(p)); } catch { /* сховище недоступне: діє до перезапуску */ }
+    return p;
   } catch { return null; }
 };
 
@@ -134,14 +142,16 @@ export const fetchWindow = async (): Promise<NotifyWindow | null> => {
   } catch { return null; }
 };
 
+/** Тестовий push на всі пристрої (приходить навіть у тихий режим). */
 export const sendTestPush = () => call('POST', '/test', {}).then(() => undefined);
 
-/** Running task timer → the Worker rings every 5 min after `endAt` even if the app is closed. */
 /** Спільний таймер між пристроями (макбук ↔ телефон-пульт) працює, поки є адреса Worker і вхід у Google. */
 export const remoteTimerOn = () => pushConfigured && !!savedClientId();
 /** Повертає true, якщо Worker прийняв таймер. */
 export const publishTimer = (key: string, title: string, startedAt: number, endAt: number | null) => (remoteTimerOn() ? call('PUT', '/timer', { key, title, startedAt, endAt }).then(() => true, () => false) : Promise.resolve(false));
+/** Знімає таймер справи у Worker (і на інших пристроях). */
 export const clearTimer = (key: string) => (remoteTimerOn() ? call('DELETE', `/timer?key=${encodeURIComponent(key)}`).then(() => undefined, () => undefined) : Promise.resolve());
+/** Таймер у Worker: `endAt: null` — секундомір. */
 export interface RemoteTimer { key: string; title: string; startedAt?: number; endAt: number | null }
 /** Усі запущені таймери з Worker; undefined = не вдалося дізнатися (офлайн). Старий формат (один обʼєкт) теж розуміємо. */
 export const fetchTimers = async (): Promise<RemoteTimer[] | undefined> => {

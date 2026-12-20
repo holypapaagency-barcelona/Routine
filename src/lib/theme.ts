@@ -11,6 +11,7 @@ export function loadTheme(): Theme {
   try { return parseTheme(localStorage.getItem(THEME_KEY)); } catch { return 'light'; }
 }
 
+/** Ставить тему на сторінку: клас `dark` і колір системної панелі. */
 export function applyTheme(theme: Theme, doc: Document = document): void {
   doc.documentElement.classList.toggle('dark', theme === 'dark');
   doc.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLOR[theme]);

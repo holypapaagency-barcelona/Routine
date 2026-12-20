@@ -1,7 +1,7 @@
 import type { AppData, Item, Override } from '../types';
 import { parseData } from './storage';
 
-/** The part of AppData that is shared between devices (settings stay per-device). */
+/** Частина AppData, спільна для пристроїв (налаштування — на кожному свої). */
 export interface SyncDoc {
   version: 1;
   items: Item[];
@@ -11,16 +11,18 @@ export interface SyncDoc {
 
 const ts = (x?: { updatedAt?: number }) => x?.updatedAt ?? 0;
 
+/** Спільна частина даних для синхронізації. */
 export const toDoc = (d: AppData | SyncDoc): SyncDoc => ({ version: 1, items: d.items, overrides: d.overrides, deleted: d.deleted });
 
+/** Перевіряє файл з Drive (налаштування в ньому не зберігаються). */
 export function parseDoc(raw: unknown): SyncDoc {
   if (!raw || typeof raw !== 'object') throw new Error('Невірний формат хмарного файлу');
   return toDoc(parseData({ ...(raw as object), settings: {} }));
 }
 
 /**
- * Last-writer-wins per record (item / override), with tombstones for deleted items.
- * Commutative for distinct timestamps; on a tie `a` (local) wins. Idempotent.
+ * Перемагає останній запис (для кожної справи й корекції окремо); видалені — через tombstone.
+ * Комутативне за різних міток часу; за рівних виграє `a` (локальне). Ідемпотентне.
  */
 export function mergeDocs(a: SyncDoc, b: SyncDoc): SyncDoc {
   const deleted: Record<string, number> = {};
@@ -53,10 +55,11 @@ export function mergeDocs(a: SyncDoc, b: SyncDoc): SyncDoc {
   return { version: 1, items, overrides, deleted };
 }
 
+/** Зливає віддалений документ у локальні дані; налаштування лишаються локальні. */
 export const merge = (local: AppData, remote: SyncDoc): AppData => ({ ...local, ...mergeDocs(toDoc(local), remote) });
 
 const sigMap = (m: Record<string, { updatedAt?: number }>) => Object.keys(m).sort().map((k) => `${k}:${ts(m[k])}`).join(',');
-/** Cheap equality: same records at the same versions. */
+/** Дешеве порівняння: ті самі записи в тих самих версіях. */
 export function sameDoc(a: SyncDoc, b: SyncDoc): boolean {
   return (
     sigMap(Object.fromEntries(a.items.map((i) => [i.id, i]))) === sigMap(Object.fromEntries(b.items.map((i) => [i.id, i]))) &&

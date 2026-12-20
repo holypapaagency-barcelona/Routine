@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { FORM_LABEL, useVdm, type VdmMessage, type VdmOrder } from '../vdm';
+import { FORM_LABEL, orderKey, useVdm, type VdmMessage, type VdmOrder } from '../vdm';
 import { Btn, cx } from './ui';
 
 type Sub = 'messages' | 'orders';
@@ -57,6 +57,7 @@ function OrderCard({ o, fresh }: { o: VdmOrder; fresh: boolean }) {
   );
 }
 
+/** Work → Val del Mar: замовлення й звернення з сайту. */
 export function VdmView() {
   const v = useVdm();
   const [sub, setSub] = useState<Sub>('orders');
@@ -66,7 +67,7 @@ export function VdmView() {
   // Бейдж гасне, коли вкладку відкрито й дані на екрані; точки «нове» лишаються до наступного оновлення
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => {
-    const ids = [...v.messages.map((m) => m.id), ...v.orders.map((o) => `order:${o.id}`)];
+    const ids = [...v.messages.map((m) => m.id), ...v.orders.map(orderKey)];
     const unseen = ids.filter((id) => v.isUnseen(id));
     if (unseen.length === 0) return;
     setFresh((f) => new Set([...f, ...unseen]));
@@ -120,7 +121,7 @@ export function VdmView() {
           {v.status === 'idle' && sub === 'messages' && v.messages.length === 0 && <p className="mb-4 rounded-2xl bg-emerald-50 p-3 text-sm text-emerald-700">Звернень ще немає.</p>}
           {v.status === 'idle' && sub === 'orders' && v.orders.length === 0 && <p className="mb-4 rounded-2xl bg-emerald-50 p-3 text-sm text-emerald-700">Замовлень ще немає.</p>}
           <div className="flex flex-col gap-2">
-            {sub === 'messages' ? v.messages.map((m) => <MessageCard key={m.id} m={m} fresh={fresh.has(m.id)} />) : v.orders.map((o) => <OrderCard key={o.id} o={o} fresh={fresh.has(`order:${o.id}`)} />)}
+            {sub === 'messages' ? v.messages.map((m) => <MessageCard key={m.id} m={m} fresh={fresh.has(m.id)} />) : v.orders.map((o) => <OrderCard key={o.id} o={o} fresh={fresh.has(orderKey(o))} />)}
           </div>
           <details className="mt-4 text-sm" open={v.status === 'denied'}>
             <summary className="cursor-pointer text-slate-500">Адреса й токен</summary>

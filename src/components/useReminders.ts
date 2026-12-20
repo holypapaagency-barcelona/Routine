@@ -7,9 +7,11 @@ import { dueReminders, overdueId, overdueTasks, reminderId, reminderText } from 
 import { occurrencesInRange, occurrencesOn } from '../lib/schedule';
 import { useStore } from '../store';
 
+/** Плашка-повідомлення вгорі екрана. */
 export interface Toast { id: string; title: string; body: string }
 const FIRED_KEY = 'routine.fired.v1';
 
+/** Які нагадування вже показано сьогодні (переживає перезавантаження; з новим днем список порожній). */
 function loadFired(): Set<string> {
   try {
     const raw = JSON.parse(localStorage.getItem(FIRED_KEY) ?? '{}') as { day?: string; ids?: string[] };
@@ -17,17 +19,18 @@ function loadFired(): Set<string> {
   } catch { return new Set(); }
 }
 
-/** Checks every 15s (and on tab focus) for due reminders; works off the local clock, so time-zone/DST changes are handled. */
+/** Перевіряє нагадування кожні 15 с і при поверненні на вкладку; рахує за місцевим годинником, тож зміна поясу й літній час не ламають розклад. */
 export function useReminders() {
   const { data } = useStore();
   const [toasts, setToasts] = useState<Toast[]>([]);
-  /** Due reminders waiting for a decision in the «Почати / Завершити» dialog. */
+  /** Нагадування, що чекають рішення у вікні «Почати / Завершити». */
   const [prompts, setPrompts] = useState<Occurrence[]>([]);
   const fired = useRef<Set<string>>(loadFired());
+  const firedDay = useRef(today());
   const dataRef = useRef(data);
   dataRef.current = data;
 
-  // Notices raised elsewhere (e.g. new Trello cards).
+  // Повідомлення з інших модулів (нові картки Trello, Laboratory, Val del Mar).
   useEffect(() => {
     const on = (e: Event) => {
       const n = (e as CustomEvent<Notice>).detail;
@@ -44,6 +47,7 @@ export function useReminders() {
       const d = dataRef.current;
       if (!d.settings.notificationsEnabled) return;
       const day = today();
+      if (day !== firedDay.current) { fired.current = new Set(); firedDay.current = day; } // новий день — нові нагадування
       const nowMin = timeToMin(nowTime());
       const due = dueReminders(occurrencesOn(d.items, d.overrides, day).occurrences, nowMin, fired.current);
       const past = occurrencesInRange(d.items, d.overrides, addDays(day, -30), day).occurrences;
@@ -54,6 +58,7 @@ export function useReminders() {
         setToasts((p) => [...p, { id, title, body }]);
         void systemNotify(title, body, id);
       };
+      // Нагадування про справу відкриває вікно «Почати / Завершити»; кнопки в системному сповіщенні — те саме.
       for (const o of due) {
         const { title, body } = reminderText(o);
         fired.current.add(reminderId(o));
@@ -65,7 +70,7 @@ export function useReminders() {
     };
     tick();
     const iv = setInterval(tick, 15_000);
-    const onVis = () => { if (document.visibilityState === 'visible') { if (loadFiredDayChanged()) fired.current = new Set(); tick(); } };
+    const onVis = () => { if (document.visibilityState === 'visible') tick(); };
     document.addEventListener('visibilitychange', onVis);
     return () => { clearInterval(iv); document.removeEventListener('visibilitychange', onVis); };
   }, []);
@@ -77,11 +82,4 @@ export function useReminders() {
     closePrompt: (key: string) => setPrompts((p) => p.filter((x) => x.key !== key)),
     openPrompt: (o: Occurrence) => setPrompts((p) => (p.some((x) => x.key === o.key) ? p : [...p, o])),
   };
-}
-
-function loadFiredDayChanged() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(FIRED_KEY) ?? '{}') as { day?: string };
-    return raw.day !== undefined && raw.day !== today();
-  } catch { return false; }
 }

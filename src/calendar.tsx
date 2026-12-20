@@ -2,12 +2,13 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AUTO_SYNC_MS } from './lib/autosync';
 import { purgeCalendar, syncCalendar, type CalResult } from './lib/calendar';
 import { addDays, today } from './lib/date';
-import { DriveError, getToken } from './lib/drive';
+import { failure, getToken, type SyncStatus } from './lib/drive';
+import { usePoll } from './components/usePoll';
 import { savedClientId } from './lib/gate';
 import { useStore } from './store';
 
 const KEY = 'routine.cal.v1';
-export type CalStatus = 'off' | 'idle' | 'syncing' | 'needs-auth' | 'offline' | 'error';
+export type CalStatus = SyncStatus;
 interface Cfg { enabled: boolean; days: number; lastSync?: number }
 
 interface CalApi {
@@ -25,6 +26,7 @@ const load = (): Cfg => {
 
 const Ctx = createContext<CalApi | null>(null);
 
+/** Синхронізація з основним Google Календарем: автоматично (після змін і кожні 5 хв) і вручну. */
 export function CalendarProvider({ children }: { children: ReactNode }) {
   const { data, move, patch, setStatus: setOccStatus, upsertItem, deleteItem } = useStore();
   const [cfg, setCfg] = useState<Cfg>(load);
@@ -54,11 +56,7 @@ export function CalendarProvider({ children }: { children: ReactNode }) {
       await getToken(cid, interactive);
       const from = today();
       const d = dataRef.current;
-      // Лише основний календар акаунта: копії подій з інших календарів (раніше підключених) прибираємо з додатка.
-      const stale = d.items.filter((i) => i.gcalCal);
-      for (const i of stale) deleteItem(i.id);
-      const { result, actions } = await syncCalendar(cid, d.items.filter((i) => !i.gcalCal), d.overrides, d.deleted, from, addDays(from, c.days));
-      if (result.warn) setMessage(result.warn);
+      const { result, actions } = await syncCalendar(cid, d.items, d.overrides, d.deleted, from, addDays(from, c.days));
       for (const a of actions) {
         if (a.t === 'move') { move([a.occ], a.date, a.time); if (a.durationMin) patch(a.occ, { durationMin: a.durationMin }); }
         else if (a.t === 'skip') setOccStatus([a.occ], 'skipped');
@@ -69,9 +67,8 @@ export function CalendarProvider({ children }: { children: ReactNode }) {
       save({ lastSync: Date.now() });
       setStatus('idle');
     } catch (e) {
-      const err = e instanceof DriveError ? e : new DriveError(e instanceof Error ? e.message : 'Помилка календаря', 'api');
-      setMessage(err.message);
-      setStatus(err.kind === 'auth' ? 'needs-auth' : err.kind === 'offline' ? 'offline' : 'error');
+      const f = failure(e, 'Помилка календаря');
+      setMessage(f.message); setStatus(f.status);
     } finally {
       running.current = false;
       if (queued.current) { queued.current = false; void run(); }
@@ -84,14 +81,8 @@ export function CalendarProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(t);
   }, [data.items, data.overrides, cfg.enabled, cfg.days, run]);
 
-  useEffect(() => {
-    if (!cfg.enabled) return;
-    const kick = () => { if (document.visibilityState === 'visible') void run(); };
-    document.addEventListener('visibilitychange', kick);
-    window.addEventListener('online', kick);
-    const iv = setInterval(kick, AUTO_SYNC_MS);
-    return () => { clearInterval(iv); document.removeEventListener('visibilitychange', kick); window.removeEventListener('online', kick); };
-  }, [cfg.enabled, run]);
+  // Перший запуск робить ефект вище (через 4 с), тож тут без негайного виклику.
+  usePoll(() => void run(), AUTO_SYNC_MS, cfg.enabled, false);
 
   const api = useMemo<CalApi>(() => ({
     status: cfg.enabled ? status : 'off', message, cfg, last,
@@ -111,6 +102,7 @@ export function CalendarProvider({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }
 
+/** Стан і дії синхронізації календаря (усередині CalendarProvider). */
 export function useCalendar(): CalApi {
   const v = useContext(Ctx);
   if (!v) throw new Error('useCalendar outside CalendarProvider');

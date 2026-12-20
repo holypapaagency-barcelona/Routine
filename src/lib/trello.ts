@@ -6,6 +6,7 @@ import { buildOcc, okey } from './schedule';
 const API = 'https://api.trello.com/1';
 
 export interface TrelloAuth { key: string; token: string }
+/** Картка Trello (лише поля CARD_FIELDS). */
 export interface TrelloCard {
   id: string;
   name: string;
@@ -17,12 +18,13 @@ export interface TrelloCard {
   idList?: string;
   idBoard?: string;
   shortUrl?: string;
-  /** Set by the caller when GET /cards/{id} returned 404. */
+  /** Ставить викликач, якщо GET /cards/{id} повернув 404. */
   gone?: boolean;
 }
 export interface TrelloBoard { id: string; name: string }
 export interface TrelloList { id: string; name: string; boardId: string }
 
+/** Сторінка Trello, де користувач видає токен для свого ключа. */
 export const authorizeUrl = (key: string) =>
   `https://trello.com/1/authorize?expiration=never&name=Routine%20VdM&scope=read,write&response_type=token&key=${encodeURIComponent(key)}`;
 
@@ -48,8 +50,9 @@ export const getCard = (a: TrelloAuth, id: string) => call<TrelloCard>(a, 'GET',
 export const putCard = (a: TrelloAuth, id: string, body: Record<string, string>) => call<TrelloCard>(a, 'PUT', `/cards/${id}`, body);
 export const createCard = (a: TrelloAuth, body: Record<string, string>) => call<TrelloCard>(a, 'POST', '/cards', body);
 
-// ---------------------------------------------------------------- planning (pure)
+// ---------------------------------------------------------------- планування (чисті функції)
 
+/** Зміна з боку Trello, яку застосовує додаток. */
 export type TrelloAction =
   | { t: 'importItem'; item: Item; done?: boolean }
   | { t: 'link'; item: Item }
@@ -57,6 +60,7 @@ export type TrelloAction =
   | { t: 'status'; occ: Occurrence; status: 'done' | 'pending' }
   | { t: 'deleteItem'; id: string };
 
+/** План: дії в додатку, оновлення й створення карток у Trello. */
 export interface TrelloPlan {
   actions: TrelloAction[];
   patches: { id: string; body: Record<string, string> }[];
@@ -64,15 +68,16 @@ export interface TrelloPlan {
 }
 
 const ts = (x?: { updatedAt?: number }) => x?.updatedAt ?? 0;
+/** Маркер в описі картки, створеної з додатка: зв'язує картку зі справою без дублів. */
 export const MARKER = (itemId: string) => `[routine:${itemId}]`;
 const MARKER_RE = /\[routine:([^\]]+)\]/;
 const DEFAULT_TIME = '09:00';
 const dueIso = (date: DateStr, time?: TimeStr) => new Date(`${date}T${time ?? DEFAULT_TIME}:00`).toISOString();
 
 /**
- * Two-way reconciliation of Trello cards (with a due date) and one-off tasks.
- * Conflicts: the later edit wins (card `dateLastActivity` vs app `updatedAt`).
- * Nothing is ever deleted or archived in Trello by the app.
+ * Двостороннє узгодження карток Trello (з терміном) і разових справ.
+ * Конфлікти: перемагає пізніша зміна (`dateLastActivity` картки проти `updatedAt` у додатку).
+ * Додаток нічого не видаляє й не архівує в Trello.
  */
 export function planTrello(
   items: Item[], overrides: Record<string, Override>, deleted: Record<string, number>,
@@ -94,7 +99,7 @@ export function planTrello(
     const itemId = `trello-${card.id}`;
 
     if (!existing) {
-      if (MARKER_RE.test(card.desc ?? '')) continue; // an app-made task's card; handled below via its marker
+      if (MARKER_RE.test(card.desc ?? '')) continue; // картка справи, створеної в додатку; обробляється нижче за маркером
       const tomb = deleted[itemId];
       if (f.date < today || (tomb !== undefined && remoteTs <= tomb)) continue;
       const item: Item = {
@@ -112,7 +117,7 @@ export function planTrello(
     const moveDiff = f.date !== occ.date || f.time !== (occ.time ?? f.time);
     const doneDiff = card.dueComplete !== appDone;
     const titleDiff = card.name.trim() !== existing.title;
-    // Card metadata (URL, board) is always taken from Trello, independent of who edited last.
+    // Метадані картки (посилання, дошка) завжди беремо з Trello, хоч би хто змінював останнім.
     const meta = { ...(card.shortUrl ? { link: card.shortUrl } : {}), ...(card.idBoard ? { trelloBoard: card.idBoard } : {}) };
     const metaDiff = (!!card.shortUrl && existing.link !== card.shortUrl) || (!!card.idBoard && existing.trelloBoard !== card.idBoard);
     if (metaDiff && !moveDiff && !doneDiff && !titleDiff) { plan.actions.push({ t: 'importItem', item: { ...existing, ...meta } }); continue; }
@@ -127,7 +132,7 @@ export function planTrello(
     }
   }
 
-  // App-made one-off tasks → cards in the chosen list (idempotent via a marker in the description).
+  // Разові справи з додатка → картки в обраному списку (без дублів завдяки маркеру в описі).
   if (targetList) {
     const byMarker = new Map<string, TrelloCard>();
     for (const c of cards) { const m = MARKER_RE.exec(c.desc ?? ''); if (m) byMarker.set(m[1]!, c); }

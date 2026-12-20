@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AUTO_SYNC_MS } from './lib/autosync';
-import { DriveError } from './lib/drive';
+import { DriveError, failure, type SyncStatus } from './lib/drive';
+import { pool } from './lib/pool';
+import { usePoll } from './components/usePoll';
 import { today } from './lib/date';
 import { pushNotice } from './lib/notice';
 import { buildOcc } from './lib/schedule';
@@ -8,18 +10,19 @@ import { createCard, getCard, listBoards, listCards, listLists, planTrello, putC
 import { useStore } from './store';
 
 const KEY = 'routine.trello.v1';
-export type TrelloStatus = 'off' | 'idle' | 'syncing' | 'needs-auth' | 'offline' | 'error';
+export type TrelloStatus = SyncStatus;
 interface Cfg {
   enabled: boolean; key: string; token: string; boards: string[]; targetList?: string;
   knownBoards: TrelloBoard[]; knownLists: TrelloList[]; lastSync?: number;
 }
+/** Підсумок останньої синхронізації Trello. */
 export interface TrelloResult { imported: number; pulled: number; pushed: number; created: number; removed: number }
 
 interface Api {
   status: TrelloStatus; message?: string; cfg: Cfg; last?: TrelloResult;
   connect(key: string, token: string): Promise<void>;
   disconnect(): void;
-  /** Open cards without a due date on the synced boards. */
+  /** Відкриті картки без терміну на синхронізованих дошках. */
   undated: (TrelloCard & { listName?: string })[];
   assignDue(card: TrelloCard, when: 'today' | 'tomorrow'): Promise<void>;
   toggleBoard(id: string): void;
@@ -36,11 +39,7 @@ const load = (): Cfg => {
 
 const Ctx = createContext<Api | null>(null);
 
-async function pool<T>(jobs: (() => Promise<T>)[], size = 4) {
-  let i = 0;
-  await Promise.all(Array.from({ length: Math.min(size, jobs.length) }, async () => { while (i < jobs.length) await jobs[i++]!(); }));
-}
-
+/** Двостороння синхронізація карток Trello з терміном і разових справ. */
 export function TrelloProvider({ children }: { children: ReactNode }) {
   const { data, move, setStatus: setOccStatus, upsertItem, deleteItem } = useStore();
   const [cfg, setCfg] = useState<Cfg>(load);
@@ -61,9 +60,8 @@ export function TrelloProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const fail = useCallback((e: unknown) => {
-    const err = e instanceof DriveError ? e : new DriveError(e instanceof Error ? e.message : 'Помилка Trello', 'api');
-    setMessage(err.message);
-    setStatus(err.kind === 'auth' ? 'needs-auth' : err.kind === 'offline' ? 'offline' : 'error');
+    const f = failure(e, 'Помилка Trello');
+    setMessage(f.message); setStatus(f.status);
   }, []);
 
   const run = useCallback(async () => {
@@ -80,7 +78,7 @@ export function TrelloProvider({ children }: { children: ReactNode }) {
 
       setUndated(cards.filter((x) => !x.due && !x.closed));
 
-      // Linked tasks whose card is no longer in the open lists: archived, moved to another board, or deleted.
+      // Пов'язані справи, чиєї картки вже немає у відкритих списках: архівовано, перенесено на іншу дошку чи видалено.
       const present = new Set(cards.map((x) => x.id));
       const missing = dataRef.current.items.filter((i) => i.trelloId && !present.has(i.trelloId)).map((i) => i.trelloId!);
       await pool(missing.map((id) => async () => {
@@ -139,15 +137,7 @@ export function TrelloProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(t);
   }, [data.items, data.overrides, cfg.enabled, cfg.boards, cfg.targetList, run]);
 
-  useEffect(() => {
-    if (!cfg.enabled) return;
-    const kick = () => { if (document.visibilityState === 'visible') void run(); };
-    kick();
-    const iv = setInterval(kick, AUTO_SYNC_MS);
-    document.addEventListener('visibilitychange', kick);
-    window.addEventListener('online', kick);
-    return () => { clearInterval(iv); document.removeEventListener('visibilitychange', kick); window.removeEventListener('online', kick); };
-  }, [cfg.enabled, run]);
+  usePoll(() => void run(), AUTO_SYNC_MS, cfg.enabled);
 
   const api = useMemo<Api>(() => ({
     status: cfg.enabled ? status : 'off', message, cfg, last,
@@ -182,6 +172,7 @@ export function TrelloProvider({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }
 
+/** Стан і дії Trello (усередині TrelloProvider). */
 export function useTrello(): Api {
   const v = useContext(Ctx);
   if (!v) throw new Error('useTrello outside TrelloProvider');

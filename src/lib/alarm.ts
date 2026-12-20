@@ -1,7 +1,7 @@
 import { isQuiet } from './quiet';
 let ctx: AudioContext | undefined;
 
-/** Call from a user gesture (Start tap): mobile browsers only allow sound after that. */
+/** Викликати з дотику (кнопка «Почати»): мобільні браузери дозволяють звук лише після нього. */
 export function unlockAudio() {
   try {
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -11,9 +11,9 @@ export function unlockAudio() {
   } catch { /* ignore */ }
 }
 
-/** Three-beep signal + vibration. */
+/** Три звукові сигнали + вібрація. */
 export function ringAlarm() {
-  if (isQuiet(Date.now())) return; // тихий режим 23:30–08:00
+  if (isQuiet(Date.now())) return; // поза коридором сповіщень — тихо
   try { navigator.vibrate?.([400, 150, 400, 150, 400]); } catch { /* ignore */ }
   const c = ctx;
   if (!c) return;

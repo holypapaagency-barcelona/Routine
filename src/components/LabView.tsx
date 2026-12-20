@@ -2,12 +2,14 @@ import { useState } from 'react';
 import { groupOf, useLab, type LabGroup } from '../lab';
 import { Btn, cx } from './ui';
 
+const GROUPS: { id: LabGroup; label: string }[] = [{ id: 'batches', label: '⚗️ Заміси' }, { id: 'stock', label: '📦 Склад' }];
+
+/** Work → Laboratory VdM: сповіщення KupazhLab (заміси/склад) і перебіг настоювань. Лише перегляд. */
 export function LabView() {
   const lab = useLab();
   const [notifierUrl, setNotifierUrl] = useState(lab.cfg.notifierUrl);
   const [appUrl, setAppUrl] = useState(lab.cfg.appUrl);
   const [group, setGroup] = useState<LabGroup>('batches');
-  const GROUPS: { id: LabGroup; label: string }[] = [{ id: 'batches', label: '⚗️ Заміси' }, { id: 'stock', label: '📦 Склад' }];
   const inGroup = (g: LabGroup) => lab.items.filter((i) => groupOf(i) === g);
   const shown = inGroup(group);
   const crit = shown.filter((i) => i.level === 'critical');
@@ -90,7 +92,7 @@ export function LabView() {
       {lab.status === 'offline' && (
         <div className="mb-4 rounded-2xl bg-amber-50 p-3 text-sm text-amber-800">
           Запустіть сервер сповіщень у папці Laboratory: <code className="rounded bg-surface px-1">.venv/bin/python notifier.py</code> (автозапуск описано в DEV.md).
-          Chrome може попросити дозвіл на доступ до локальної мережі, його треба дозволити. На телефоні сповіщення приходять через Google Drive (потрібна увімкнена синхронізація).
+          Chrome може попросити дозвіл на доступ до локальної мережі, його треба дозволити. На телефон сповіщення приходять push через сервер Routine VdM (notifier сам надсилає список кожні 5 хв).
         </div>
       )}
 

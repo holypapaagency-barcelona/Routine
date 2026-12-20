@@ -1,56 +1,59 @@
-/** Local calendar date, 'YYYY-MM-DD'. All schedule logic uses local dates (no UTC shifts). */
+/** Місцева дата 'YYYY-MM-DD'. Уся логіка розкладу працює з місцевими датами (без зсувів UTC). */
 export type DateStr = string;
-/** Local time of day, 'HH:MM'. */
+/** Місцевий час доби 'HH:MM'. */
 export type TimeStr = string;
 
+/** Статус повторення справи. */
 export type Status = 'pending' | 'done' | 'partial' | 'skipped';
 
+/** Правило повторення справи. */
 export type Recurrence =
   | { type: 'once' }
   | { type: 'daily' }
-  /** same month and day every year (birthdays, anniversaries) */
+  /** Той самий день і місяць щороку (дні народження, річниці). */
   | { type: 'yearly' }
-  /** days: 0 = Monday … 6 = Sunday */
+  /** days: 0 = понеділок … 6 = неділя. */
   | { type: 'weekdays'; days: number[] }
-  /** every N days counted from startDate */
+  /** Кожні N днів, рахуючи від startDate. */
   | { type: 'interval'; every: number }
   /** «Рутина на вибір»: правило днів не генерує; справа зʼявляється в дні, коли її відмічено (Override.picked). */
   | { type: 'pick' };
 
+/** Справа (правило): з неї розклад генерує повторення. */
 export interface Item {
   id: string;
   title: string;
   category: string;
-  /** First date (or the only date for 'once'). */
+  /** Перша дата (для 'once' — єдина). */
   startDate: DateStr;
   endDate?: DateStr;
   recurrence: Recurrence;
   time?: TimeStr;
   durationMin: number;
-  /** Minutes before `time` to remind; null = no reminder. */
+  /** За скільки хвилин до `time` нагадати; null — без нагадування. */
   remindBefore: number | null;
   archived?: boolean;
-  /** ms epoch of last local edit; used for cross-device merge. */
+  /** Час останньої зміни (мс); за ним зливаються дані різних пристроїв. */
   updatedAt?: number;
-  /** Google Calendar event id this one-off task was imported from (read-mirror, never pushed back). */
+  /** Id події Google Календаря, з якої імпортовано цю разову справу. */
   gcalId?: string;
-  /** Calendar the event lives in; absent = primary. */
+  /** Застаріле: календар події, якщо не основний (такі справи прибираються під час запуску). */
   gcalCal?: string;
-  /** Trello card id this task is linked to. */
+  /** Id картки Trello, з якою пов'язана справа. */
   trelloId?: string;
-  /** Link to the external card/event (Trello). */
+  /** Посилання на картку Trello. */
   link?: string;
-  /** Trello board id the card belongs to. */
+  /** Id дошки Trello цієї картки. */
   trelloBoard?: string;
 }
 
-/** Per-occurrence correction, keyed by item + ORIGINAL (rule-generated) date. */
+/** Корекція одного повторення; ключ — справа + ПОЧАТКОВА (за правилом) дата. */
 export interface Override {
   status?: Status;
   moveTo?: { date: DateStr; time?: TimeStr };
   time?: TimeStr;
   durationMin?: number;
-  /** Seconds actually spent on this occurrence (task timer). */
+  /** Фактично витрачені секунди (таймер справи). */
   spentSec?: number;
   /** Для рутини «на вибір»: користувач обрав її на цей день (origin = цей день). */
   picked?: boolean;
@@ -62,32 +65,35 @@ export interface Settings {
   notificationsEnabled: boolean;
 }
 
+/** Усі дані додатка (localStorage і синхронізація). */
 export interface AppData {
   version: 1;
   items: Item[];
   /** key = `${itemId}|${originDate}` */
   overrides: Record<string, Override>;
-  /** Tombstones of deleted items: id -> ms epoch. */
+  /** Tombstone видалених справ: id → час видалення (мс). */
   deleted: Record<string, number>;
   settings: Settings;
 }
 
+/** Повторення справи на конкретний день (результат розкладу). */
 export interface Occurrence {
   key: string;
   item: Item;
   origin: DateStr;
-  /** Effective date (after move). */
+  /** Фактична дата (після перенесення). */
   date: DateStr;
   time?: TimeStr;
   durationMin: number;
   status: Status;
-  /** Seconds actually spent (from the timer). */
+  /** Фактично витрачені секунди (з таймера). */
   spentSec?: number;
   movedFrom?: DateStr;
-  /** Ghost = placeholder on the origin day for an occurrence moved elsewhere. */
+  /** «Привид» — позначка в початковому дні для справи, перенесеної на інший день. */
   ghost?: { to: DateStr; time?: TimeStr };
 }
 
+/** Категорії, з яких обирають у формі. */
 export const CATEGORIES: { id: string; label: string; color: string }[] = [
   { id: 'health', label: 'Здоров’я', color: '#10b981' },
   { id: 'work', label: 'Робота', color: '#4f46e5' },
@@ -98,5 +104,6 @@ export const CATEGORIES: { id: string; label: string; color: string }[] = [
 ];
 /** Не обирається у формі, але потрібна для днів народження, що імпортуються з Google Календаря. */
 const HIDDEN_CATEGORIES = [{ id: 'birthday', label: 'Дні народження', color: '#f43f5e' }];
+/** Категорія за id (невідома — сіра з id як підписом). */
 export const categoryOf = (id: string) =>
   [...CATEGORIES, ...HIDDEN_CATEGORIES].find((c) => c.id === id) ?? { id, label: id, color: '#64748b' };

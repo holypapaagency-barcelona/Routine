@@ -1,7 +1,7 @@
 import { Component, type ReactNode } from 'react';
 import { Btn } from './ui';
 
-/** Keeps a crashed tab from blanking the whole app; a stale lazy chunk after a deploy is fixed by one reload. */
+/** Збій однієї вкладки не гасить увесь додаток; застарілий модуль після деплою лікується одним перезавантаженням. */
 export class ErrorBoundary extends Component<{ children: ReactNode }, { error?: Error }> {
   state: { error?: Error } = {};
   static getDerivedStateFromError(error: Error) { return { error }; }

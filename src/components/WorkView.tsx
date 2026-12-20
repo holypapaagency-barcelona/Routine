@@ -10,9 +10,10 @@ import { Btn, Empty, cx } from './ui';
 
 const BOARD_KEY = 'routine.work.board';
 
-/** Work shows Trello cards only. */
+/** Тут лише картки Trello. */
 const isWork = (o: Occurrence) => !!o.item.trelloId;
 
+/** Work → Trello: картки з терміном по розділах (прострочено, сьогодні, завтра…) і без терміну. */
 export function WorkView({ onOpen, onOpenSettings }: { onOpen: (o: Occurrence) => void; onOpenSettings: () => void }) {
   const { data, setStatus, move } = useStore();
   const trello = useTrello();
@@ -20,7 +21,7 @@ export function WorkView({ onOpen, onOpenSettings }: { onOpen: (o: Occurrence) =
   const weekEnd = endOfWeek(td);
   const tomorrow = addDays(td, 1);
 
-  // Sub-tabs: all cards, then one per synced Trello board.
+  // Перемикач: усі картки, далі по одній кнопці на кожну синхронізовану дошку.
   const boards = trello.cfg.knownBoards.filter((b) => trello.cfg.boards.includes(b.id));
   const [picked, setPicked] = useState<string>(() => localStorage.getItem(BOARD_KEY) ?? 'all');
   const pick = (id: string) => { setPicked(id); try { localStorage.setItem(BOARD_KEY, id); } catch { /* ignore */ } };

@@ -7,6 +7,7 @@ import { useStore } from '../store';
 import { OccRow } from './OccRow';
 import { Btn, cx } from './ui';
 
+/** Routine → Тиждень: справи по днях, перенесення невідміченого на сьогодні. */
 export function WeekView({ date, setDate, onOpen, goDay }: { date: DateStr; setDate: (d: DateStr) => void; onOpen: (o: Occurrence) => void; goDay: (d: DateStr) => void }) {
   const { data, setStatus, move } = useStore();
   const from = startOfWeek(date);

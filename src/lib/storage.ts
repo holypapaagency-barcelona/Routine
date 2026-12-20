@@ -3,6 +3,7 @@ import { isDateStr, isTimeStr } from './date';
 
 const KEY = 'routine.v1';
 
+/** Порожні дані (перший запуск). */
 export const emptyData = (): AppData => ({
   version: 1,
   items: [],
@@ -55,7 +56,7 @@ function validOverride(o: unknown): o is Override {
   return true;
 }
 
-/** Parses and validates unknown JSON into AppData. Throws with a readable message. */
+/** Перевіряє довільний JSON і повертає AppData; при помилці кидає зрозуміле повідомлення. */
 export function parseData(raw: unknown): AppData {
   if (!raw || typeof raw !== 'object') throw new Error('Невірний формат файлу');
   const x = raw as Record<string, unknown>;
@@ -75,13 +76,14 @@ export function parseData(raw: unknown): AppData {
   };
 }
 
+/** Дані з localStorage; пошкоджені — копія в окремий ключ і порожні дані. */
 export function load(): AppData {
   try {
     const txt = localStorage.getItem(KEY);
     if (txt === null) return emptyData();
     return parseData(JSON.parse(txt));
   } catch {
-    // Corrupted storage: keep a backup instead of silently destroying it.
+    // Пошкоджене сховище: зберігаємо копію, а не мовчки знищуємо.
     try {
       const bad = localStorage.getItem(KEY);
       if (bad) localStorage.setItem(`${KEY}.corrupt.${Date.now()}`, bad);
@@ -90,7 +92,7 @@ export function load(): AppData {
   }
 }
 
-/** Returns false if persisting failed (e.g. quota / private mode). */
+/** false — не вдалося зберегти (переповнене сховище / приватний режим). */
 export function save(data: AppData): boolean {
   try {
     localStorage.setItem(KEY, JSON.stringify(data));
@@ -102,6 +104,7 @@ export function save(data: AppData): boolean {
 
 export const STORAGE_KEY = KEY;
 
+/** Резервна копія в JSON (кнопка «Експорт»). */
 export function exportJson(data: AppData): string {
   return JSON.stringify(data, null, 2);
 }

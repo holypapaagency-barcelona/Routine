@@ -19,6 +19,7 @@ const Card = ({ title, children }: { title: string; children: React.ReactNode })
   <section className="rounded-2xl bg-surface p-4 shadow-sm"><h3 className="mb-3 text-sm font-semibold text-slate-600">{title}</h3>{children}</section>
 );
 
+/** Прогрес: виконання за часом, покриття списку рутин, серії, графіки, час за таймером. */
 export function StatsView() {
   const { data } = useStore();
   const [period, setPeriod] = useState<Period>('day');
@@ -61,7 +62,7 @@ export function StatsView() {
               <div key={s.l} className="rounded-2xl bg-surface p-3 text-center shadow-sm"><div className={cx('text-xl font-bold', 'cls' in s && s.cls)}>{s.v}</div><div className="text-xs text-slate-500">{s.l}</div>{'hint' in s && s.hint && <div className="mt-0.5 text-[10px] leading-3 text-slate-400">{s.hint}</div>}</div>
             ))}
           </div>
-          <p className="-mt-2 text-xs text-slate-400 lg:col-span-2">**Обрані справи** = витрачений час / запланований (1 хв із 30 = 3%; понад 100% — перевиконання); **увесь список** = скільки з усіх рутин списку ви реально виконали (необрані дають 0, кожна справа до 100%); без таймера «виконано» = 100%, «частково» = 50%. Серія — підряд дні з виконанням ≥ 80% (кожна справа до 100%; дні без справ не рахуються).</p>
+          <p className="-mt-2 text-xs text-slate-400 lg:col-span-2"><b>Обрані справи</b> = витрачений час / запланований (1 хв із 30 = 3%; понад 100% — перевиконання); <b>увесь список</b> = скільки з усіх рутин списку ви реально виконали (необрані дають 0, кожна справа до 100%); без таймера «виконано» = 100%, «частково» = 50%. Серія — підряд дні з виконанням ≥ 80% (кожна справа до 100%; дні без справ не рахуються).</p>
 
           <Card title="Динаміка виконання, %">
             <div className="h-56">

@@ -50,14 +50,14 @@ async function notifierAuthorized(env: Env, req: Request): Promise<boolean> {
   return diff === 0;
 }
 
-/** Надсилає повідомлення всім підпискам; мертві (404/410) видаляє. */
-async function broadcast(env: Env, messages: Message[]): Promise<void> {
+/** Надсилає повідомлення всім підпискам (поза коридором — нікому, крім `force`); мертві (404/410) видаляє. */
+async function broadcast(env: Env, messages: Message[], force = false): Promise<void> {
   if (!messages.length) return;
   const all = await get<Sub[]>(env, 'subs', []);
   const nowMs = Date.now();
   // Тихий режим 23:30–08:00 (за поясом пристрою): повідомлення в цей час не надсилаються і не відкладаються.
   const win = await get(env, 'window', DEFAULT_WINDOW);
-  const subs = all.filter((s) => !isQuiet(nowMs, s.tz ?? DEFAULT_TZ, win));
+  const subs = force ? all : all.filter((s) => !isQuiet(nowMs, s.tz ?? DEFAULT_TZ, win));
   const vapid = { subject: env.VAPID_SUBJECT, publicKey: env.VAPID_PUBLIC, privateKey: env.VAPID_PRIVATE };
   const dead = new Set<string>();
   await Promise.all(subs.flatMap((s) => messages.filter((m) => wantsMessage(m, s)).map(async (m) => {
@@ -166,7 +166,7 @@ export default {
       return json(env, req, { ok: true });
     }
     if (pathname === '/test' && req.method === 'POST') {
-      await broadcast(env, [{ title: 'Routine VdM', body: 'Тестове сповіщення: push працює ✓', key: '', tag: 'push-test' }]);
+      await broadcast(env, [{ title: 'Routine VdM', body: 'Тестове сповіщення: push працює ✓', key: '', tag: 'push-test' }], true); // тест натискають вручну — він має прийти навіть у тихий режим
       return json(env, req, { ok: true });
     }
     return json(env, req, { error: 'not found' }, 404);

@@ -1,8 +1,10 @@
 import type { DateStr, Item, Occurrence, Override } from '../types';
-import { addDays, endOfMonth, endOfWeek, range, startOfMonth, startOfWeek } from './date';
+import { addDays, endOfMonth, endOfWeek, range, startOfWeek, toDateStr } from './date';
 import { occurrencesInRange } from './schedule';
 
+/** Вага статусу «частково» без таймера. */
 export const PARTIAL_WEIGHT = 0.5;
+/** Поріг «доброго дня» для серій (80%). */
 export const GOOD_DAY_THRESHOLD = 0.8;
 
 /**
@@ -15,6 +17,7 @@ export function score(o: Occurrence): number {
   return o.status === 'done' ? 1 : PARTIAL_WEIGHT;
 }
 
+/** Підсумок за набором справ: кількості за статусами й середнє виконання. */
 export interface Tally {
   scheduled: number;
   done: number;
@@ -27,12 +30,13 @@ export interface Tally {
   effort: number | null;
 }
 
+/** Підсумок за справами (дні народження не рахуються). */
 export function tally(occs: Occurrence[]): Tally {
   const t = { scheduled: 0, done: 0, partial: 0, skipped: 0, pending: 0 };
   let capped = 0;
   let raw = 0;
   for (const o of occs) {
-    if (o.item.category === 'birthday') continue; // informational, not a task
+    if (o.item.category === 'birthday') continue; // інформаційні, не справа
     t.scheduled++;
     t[o.status]++;
     const s = score(o);
@@ -55,24 +59,26 @@ export function timeTotals(occs: Occurrence[]): { spentSec: number; plannedSec: 
 }
 
 /**
- * Only occurrences up to and including `today` count toward progress — the future is not "failed".
- * Pending items on past days count as not completed.
+ * У прогрес рахуються лише справи до `today` включно — майбутнє не «провалене».
+ * Невідмічені справи минулих днів рахуються невиконаними.
  */
 export const countable = (occs: Occurrence[], today: DateStr) => occs.filter((o) => o.date <= today);
 
+/** Один проміжок графіка (день, тиждень чи місяць). */
 export interface Bucket {
   label: string;
   from: DateStr;
   to: DateStr;
   tally: Tally;
-  /** percent виконання за часом (може бути > 100) or null */
+  /** Відсоток виконання за часом (може бути > 100) або null. */
   pct: number | null;
-  /** Minutes actually spent (task timer) in the bucket. */
+  /** Хвилини за таймером у цьому проміжку. */
   spentMin: number;
 }
 
 export type Period = 'day' | 'week' | 'month';
 
+/** Останні `count` проміжків до `today` з підсумком і часом за таймером. */
 export function buckets(
   items: Item[],
   overrides: Record<string, Override>,
@@ -90,8 +96,7 @@ export function buckets(
       const s = startOfWeek(addDays(today, -7 * i));
       spans.push({ from: s, to: endOfWeek(s) });
     } else {
-      const d = new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1 - i, 1, 12);
-      const s = startOfMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`);
+      const s = toDateStr(new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1 - i, 1, 12)); // 1-ше число місяця i тому
       spans.push({ from: s, to: endOfMonth(s) });
     }
   }
@@ -104,15 +109,15 @@ export function buckets(
 }
 
 /**
- * Streak for a set of day-results: walks back from `today`, counting consecutive scheduled days that
- * pass. Days with nothing scheduled are skipped (don't break). Today still pending doesn't break it.
+ * Серія за результатами днів: іде назад від `today`, рахуючи поспіль дні зі справами, що
+ * пройшли поріг. Дні без справ пропускаються (не рвуть серію). Сьогодні, поки не закрите, теж не рве.
  */
 export function streaks(dayPass: Map<DateStr, boolean | 'open'>, today: DateStr, earliest: DateStr) {
   let current = 0;
   let best = 0;
   let run = 0;
   let currentFrozen = false;
-  // best: forward scan
+  // рекорд: прохід уперед
   for (const d of range(earliest, today)) {
     const v = dayPass.get(d);
     if (v === undefined) continue;
@@ -145,7 +150,7 @@ export function listCoverage(items: Item[], overrides: Record<string, Override>,
   return { pct: slots ? done / slots : null, chosen: occurrences.length, slots };
 }
 
-/** Per-routine rate & streak over the last `days` days (recurring items only). */
+/** Виконання й серія кожної повторюваної справи за останні `days` днів. */
 export function routineStats(
   items: Item[],
   overrides: Record<string, Override>,
@@ -169,7 +174,7 @@ export function routineStats(
     .sort((a, b) => (b.tally.rate ?? 0) - (a.tally.rate ?? 0));
 }
 
-/** Overall streak: consecutive days (with ≥1 scheduled) reaching GOOD_DAY_THRESHOLD completion. */
+/** Загальна серія: дні поспіль (з ≥1 справою), де виконання досягло GOOD_DAY_THRESHOLD. */
 export function overallStreak(items: Item[], overrides: Record<string, Override>, today: DateStr, lookback = 120) {
   const from = addDays(today, -(lookback - 1));
   const { occurrences } = occurrencesInRange(items, overrides, from, today);
@@ -184,13 +189,14 @@ export function overallStreak(items: Item[], overrides: Record<string, Override>
   return streaks(dayPass, today, from);
 }
 
+/** Підсумок за кожною категорією. */
 export function byCategory(occs: Occurrence[]) {
   const m = new Map<string, Occurrence[]>();
   for (const o of occs) m.set(o.item.category, [...(m.get(o.item.category) ?? []), o]);
   return [...m.entries()].map(([category, list]) => ({ category, tally: tally(list) }));
 }
 
-/** Minutes spent per category / per task (task timer), biggest first. */
+/** Хвилини за таймером по категоріях і справах, від найбільшого. */
 export function timeSpent(occs: Occurrence[]) {
   const cat = new Map<string, number>();
   const task = new Map<string, { title: string; category: string; sec: number }>();

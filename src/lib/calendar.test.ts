@@ -94,16 +94,14 @@ describe('planSync (two-way)', () => {
     expect(p.actions).toHaveLength(0);
   });
 
-  const BDAY = 'addressbook#contacts@group.v.calendar.google.com';
-  const bday: RemoteEvent = { id: 'b1_20260304', cal: BDAY, status: 'confirmed', eventType: 'birthday', summary: 'Іван', updated: new Date(9000).toISOString(), start: { date: '2026-03-04' }, end: { date: '2026-03-05' } };
+  const bday: RemoteEvent = { id: 'b1_20260304', status: 'confirmed', eventType: 'birthday', summary: 'Іван', updated: new Date(9000).toISOString(), start: { date: '2026-03-04' }, end: { date: '2026-03-05' } };
 
-  it('imports birthdays from a read-only calendar and never writes back', async () => {
-    const cals = [{ id: 'primary', writable: true }, { id: BDAY, writable: false }];
-    const p = await planSync([], {}, {}, [bday], '2026-03-02', '2026-03-09', tz, cals);
-    expect(p.actions[0]).toMatchObject({ t: 'importItem', item: { category: 'birthday', title: '🎂 Іван', startDate: '2026-03-04', gcalCal: BDAY } });
+  it('imports birthdays and never writes them back', async () => {
+    const p = await planSync([], {}, {}, [bday], '2026-03-02', '2026-03-09', tz);
+    expect(p.actions[0]).toMatchObject({ t: 'importItem', item: { id: 'gcal-b1_20260304', category: 'birthday', title: '🎂 Іван', startDate: '2026-03-04' } });
     const imported = (p.actions[0] as { item: Item }).item;
     const edited = { ...imported, title: '🎂 Петро', updatedAt: 50000 };
-    const p2 = await planSync([edited], {}, {}, [bday], '2026-03-02', '2026-03-09', tz, cals);
+    const p2 = await planSync([edited], {}, {}, [bday], '2026-03-02', '2026-03-09', tz);
     expect(p2.patch).toHaveLength(0);
     expect(p2.removeForeign).toHaveLength(0);
   });
@@ -149,10 +147,9 @@ describe('birthdays are never removed from the calendar', () => {
     expect(normal.remove).toEqual([id]);
   });
 
-  it('Google birthdays are never patched or deleted, even on a writable calendar', async () => {
-    const f: RemoteEvent = { id: 'b9', cal: 'other', eventType: 'birthday', status: 'confirmed', summary: 'Іван', updated: new Date(9000).toISOString(), start: { date: '2026-03-04' }, end: { date: '2026-03-05' } };
-    const cals = [{ id: 'primary', writable: true }, { id: 'other', writable: true }];
-    const p = await planSync([], {}, { 'gcal-other-b9': 10000 }, [f], '2026-03-02', '2026-03-09', 'Europe/Kyiv', cals);
+  it('Google birthdays deleted in the app are never deleted in the calendar', async () => {
+    const f: RemoteEvent = { id: 'b9', eventType: 'birthday', status: 'confirmed', summary: 'Іван', updated: new Date(9000).toISOString(), start: { date: '2026-03-04' }, end: { date: '2026-03-05' } };
+    const p = await planSync([], {}, { 'gcal-b9': 10000 }, [f], '2026-03-02', '2026-03-09', 'Europe/Kyiv');
     expect(p.removeForeign).toHaveLength(0);
     expect(p.actions).toHaveLength(0);
   });

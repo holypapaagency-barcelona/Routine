@@ -1,12 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { pushNotice } from './lib/notice';
+import { usePoll } from './components/usePoll';
 
 const CFG_KEY = 'routine.vdm.v1';
 const NOTIFIED_KEY = 'routine.vdm.notified';
 const VIEWED_KEY = 'routine.vdm.viewed';
 const POLL_MS = 60 * 60_000;
 
+/** Звернення з форми сайту Val del Mar. */
 export interface VdmMessage { id: string; form: 'contact' | 'commission' | 'withdrawal' | string; name: string; email: string; lang: string; fields: Record<string, string>; at: string }
+/** Замовлення WooCommerce із сайту Val del Mar. */
 export interface VdmOrder {
   id: number; number: string; status: string; status_name: string; total: number; currency: string; date: string;
   name: string; email: string; country: string; payment: string; items: string[]; admin_url: string;
@@ -22,7 +25,7 @@ interface Api {
   message?: string;
   lastOk?: number;
   cfg: Cfg;
-  /** Items the user has not yet seen on the tab (tab badge). */
+  /** Скільки нового ще не переглянуто на вкладці (бейдж). */
   unseen: number;
   isUnseen(id: string): boolean;
   setCfg(c: Cfg): void;
@@ -38,16 +41,18 @@ const loadSet = (key: string): Set<string> | null => {
 };
 const saveSet = (key: string, s: ReadonlySet<string>) => { try { localStorage.setItem(key, JSON.stringify([...s])); } catch { /* ignore */ } };
 
-/** Ids in `ids` that are not in `seen`. */
+/** Id з `ids`, яких немає в `seen`. */
 export const newIds = (ids: readonly string[], seen: ReadonlySet<string>): string[] => ids.filter((i) => !seen.has(i));
 
-/** Stable ids of everything shown: messages by their uuid, orders by `order:` + number + status (so a status change is not "new"). */
+/** Стабільний id замовлення (`order:` + id): зміна статусу не робить замовлення «новим». */
 export const orderKey = (o: VdmOrder) => `order:${o.id}`;
 
+/** Підписи типів форм сайту. */
 export const FORM_LABEL: Record<string, string> = { contact: 'Повідомлення', commission: 'Замовлення роботи', withdrawal: 'Відмова від покупки' };
 
 const Ctx = createContext<Api | null>(null);
 
+/** Звернення й замовлення з сайту Val del Mar: опитування раз на годину, сповіщення про нове. */
 export function VdmProvider({ children }: { children: ReactNode }) {
   const [cfg, setCfgState] = useState<Cfg>(loadCfg);
   const [messages, setMessages] = useState<VdmMessage[]>([]);
@@ -96,15 +101,9 @@ export function VdmProvider({ children }: { children: ReactNode }) {
     } finally { inflight.current = false; }
   }, []);
 
-  useEffect(() => {
-    if (!cfg.token) return;
-    const kick = () => { if (document.visibilityState === 'visible') void refresh(); };
-    kick();
-    const iv = setInterval(kick, POLL_MS);
-    document.addEventListener('visibilitychange', kick);
-    window.addEventListener('online', kick);
-    return () => { clearInterval(iv); document.removeEventListener('visibilitychange', kick); window.removeEventListener('online', kick); };
-  }, [refresh, cfg.siteUrl, cfg.token]);
+  usePoll(() => void refresh(), POLL_MS, !!cfg.token, false);
+  // Новий сайт або токен → завантажити одразу.
+  useEffect(() => { void refresh(); }, [refresh, cfg.siteUrl, cfg.token]);
 
   const api = useMemo<Api>(() => {
     const ids = [...messages.map((m) => m.id), ...orders.map(orderKey)];
@@ -132,6 +131,7 @@ export function VdmProvider({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }
 
+/** Дані Val del Mar (усередині VdmProvider). */
 export function useVdm(): Api {
   const v = useContext(Ctx);
   if (!v) throw new Error('useVdm outside VdmProvider');

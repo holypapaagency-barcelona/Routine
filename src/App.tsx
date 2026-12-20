@@ -9,7 +9,6 @@ import { VdmView } from './components/VdmView';
 import { CalendarView } from './components/CalendarView';
 import { useLab } from './lab';
 import { useVdm } from './vdm';
-const StatsView = lazy(() => import('./components/StatsView').then((m) => ({ default: m.StatsView })));
 import { SettingsView } from './components/SettingsView';
 import { ItemForm, type Kind } from './components/ItemForm';
 import { OccSheet } from './components/OccSheet';
@@ -21,6 +20,9 @@ import { SubTabs, cx } from './components/ui';
 import { usePhone } from './components/usePhone';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { useSync } from './sync';
+
+// Графіки (recharts) важкі — вантажимо вкладку «Прогрес» лише коли її відкрито.
+const StatsView = lazy(() => import('./components/StatsView').then((m) => ({ default: m.StatsView })));
 
 type RoutineSub = 'day' | 'week';
 type WorkSub = 'trello' | 'lab' | 'vdm' | 'cal';
@@ -37,6 +39,7 @@ const ROUTINE_SUBS: { id: RoutineSub; label: string }[] = [
   { id: 'week', label: '🗓️ Тиждень' },
 ];
 
+/** Каркас: вкладки, нижня/бічна навігація, нагадування, таймери, модальні вікна. */
 export function App() {
   const [tab, setTab] = useState<Tab>('routine');
   const phone = usePhone();
@@ -54,7 +57,7 @@ export function App() {
   const lab = useLab();
   const vdm = useVdm();
 
-  // Rolls "today" over after midnight if the app stayed open.
+  // Після півночі «сьогодні» перемикається само, якщо додаток лишався відкритим.
   useEffect(() => {
     let last = today();
     const iv = setInterval(() => {
@@ -64,7 +67,7 @@ export function App() {
     return () => clearInterval(iv);
   }, []);
 
-  // Desktop shortcuts: 1-4 tabs, N new, T today.
+  // Клавіші на комп'ютері: 1–4 — вкладки, N — нова справа, T — сьогодні.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
@@ -89,7 +92,7 @@ export function App() {
         <div className="hidden px-3 pb-4 text-xl font-bold text-indigo-600 md:block">Routine VdM</div>
         {TABS.map((t, i) => (
           <button key={t.id} onClick={() => setTab(t.id)} aria-current={tab === t.id} title={`Клавіша ${i + 1}`} className={cx('flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-center text-[11px] leading-tight md:min-h-11 md:flex-none md:flex-row md:justify-start md:gap-3 md:rounded-xl md:px-3 md:text-sm', tab === t.id ? 'font-semibold text-indigo-600 md:bg-indigo-50' : 'text-slate-500 md:hover:bg-slate-100')}>
-            <span className="relative text-lg md:text-base">{t.icon}{(() => { const n = t.id === 'work' ? workBadge : 0; return n > 0 && <i className="absolute -right-2 -top-1 grid min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-bold not-italic leading-4 text-white">{n > 99 ? '99+' : n}</i>; })()}</span>{t.label}
+            <span className="relative text-lg md:text-base">{t.icon}{t.id === 'work' && workBadge > 0 && <i className="absolute -right-2 -top-1 grid min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-bold not-italic leading-4 text-white">{workBadge > 99 ? '99+' : workBadge}</i>}</span>{t.label}
           </button>
         ))}
       </nav>
@@ -128,7 +131,8 @@ export function App() {
         </ErrorBoundary>
       </main>
 
-      {tab !== 'settings' && tab !== 'stats' && tab !== 'work' && (
+      {/* «+» лише в Routine; піднімається над панелями запущених таймерів. */}
+      {tab === 'routine' && (
         <button aria-label="Додати справу" title="Нова справа (N)" onClick={() => setForm({})} className={cx('safe-b fixed right-4 z-30 grid size-14 place-items-center rounded-full bg-indigo-600 text-3xl text-white shadow-lg active:scale-95 md:bottom-8 md:right-8', ['bottom-20', 'bottom-40', 'bottom-[15rem]', 'bottom-[21rem]'][Math.min(session.timers.length, 3)])}>+</button>
       )}
 

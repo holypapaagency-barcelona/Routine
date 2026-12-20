@@ -4,7 +4,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
 export const toDateStr = (d: Date): DateStr => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-/** Parse at local noon so DST transitions never shift the calendar day. */
+/** Розбір на місцевий полудень, щоб перехід на літній час не зсував календарний день. */
 export const parseDate = (s: DateStr): Date => {
   const [y, m, d] = s.split('-').map(Number) as [number, number, number];
   return new Date(y, m - 1, d, 12, 0, 0, 0);
@@ -21,7 +21,7 @@ export const addDays = (s: DateStr, n: number): DateStr => {
 export const diffDays = (a: DateStr, b: DateStr): number =>
   Math.round((parseDate(a).getTime() - parseDate(b).getTime()) / 86_400_000);
 
-/** 0 = Monday … 6 = Sunday */
+/** 0 = понеділок … 6 = неділя. */
 export const weekday = (s: DateStr): number => (parseDate(s).getDay() + 6) % 7;
 
 export const startOfWeek = (s: DateStr): DateStr => addDays(s, -weekday(s));

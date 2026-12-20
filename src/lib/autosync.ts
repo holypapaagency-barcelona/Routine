@@ -1,2 +1,2 @@
-/** Automatic background sync period (Drive, Google Calendar, Trello) while the app is open; manual buttons stay. */
+/** Період автосинхронізації (Drive, Google Календар, Trello), поки додаток відкритий; ручні кнопки лишаються. */
 export const AUTO_SYNC_MS = 5 * 60_000;

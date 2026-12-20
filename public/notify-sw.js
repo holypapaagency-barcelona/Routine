@@ -1,4 +1,4 @@
-// Imported into the generated service worker: handles taps on notification buttons («Почати» / «Завершити»).
+// Підключається до згенерованого service worker: обробляє дотики по сповіщеннях і кнопках «Почати» / «Завершити».
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const data = event.notification.data || {};
@@ -24,7 +24,7 @@ self.addEventListener('notificationclick', (event) => {
 // Той самий tag, що й у локального нагадування, тож дубля на пристрої не буде.
 self.addEventListener('push', (event) => {
   let m = {};
-  try { m = event.data ? event.data.json() : {}; } catch (e) { /* not JSON */ }
+  try { m = event.data ? event.data.json() : {}; } catch (e) { /* не JSON — покажемо типовий заголовок */ }
   const icon = new URL('pwa-192.png', self.registration.scope).href;
   event.waitUntil(
     self.registration.showNotification(m.title || 'Routine VdM', {

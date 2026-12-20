@@ -5,18 +5,18 @@ import { DriveError, gapi } from './drive';
 import { sha256Hex } from './gate';
 import { pushConfigured } from './push';
 import { REMIND_LEAD_MIN } from './reminders';
+import { pool } from './pool';
 import { occurrencesInRange } from './schedule';
 
 const API = 'https://www.googleapis.com/calendar/v3';
 const evUrl = (cal: string, id?: string) => `${API}/calendars/${encodeURIComponent(cal)}/events${id ? `/${id}` : ''}`;
-export const BIRTHDAYS_ID = 'addressbook#contacts@group.v.calendar.google.com';
-/** Calendar colorId per category (Google's fixed palette). */
-const COLOR: Record<string, string> = { health: '10', work: '9', study: '5', home: '7', personal: '4' };
-
+/** colorId Google Календаря для кожної категорії (фіксована палітра Google; 3 = фіолетовий). */
+const COLOR: Record<string, string> = { health: '10', work: '9', study: '5', growth: '3', home: '7', personal: '4' };
 
 /** Deep link: opens Routine VdM straight on the «Почати / Завершити» dialog of this occurrence. */
 const openLink = (key: string) => (typeof location === 'undefined' ? '' : `${location.origin}${import.meta.env.BASE_URL}?act=open&key=${encodeURIComponent(key)}`);
 
+/** Тіло нашої події в Google Календарі (детермінований id, підпис змісту `sig`). */
 export interface EventBody {
   id: string;
   status: 'confirmed';
@@ -40,9 +40,9 @@ const HEX64 = /^[0-9a-f]{64}$/;
 const ts = (x?: { updatedAt?: number }) => x?.updatedAt ?? 0;
 
 /**
- * Desired calendar state for [from, to]: one event per occurrence (skipped ones are omitted).
- * Event ids are deterministic (sha256 of the occurrence key), so every device converges on the same events.
- * Items imported from the calendar (gcalId) are never pushed back.
+ * Бажаний стан календаря за [from, to]: одна подія на повторення (пропущені не пишемо).
+ * Id подій детерміновані (sha256 ключа повторення), тож усі пристрої приходять до тих самих подій.
+ * Справи, імпортовані з календаря (gcalId), назад не пишуться.
  */
 async function buildDesired(items: Item[], overrides: Record<string, Override>, from: DateStr, to: DateStr, tz: string) {
   const { occurrences } = occurrencesInRange(items.filter((i) => !i.gcalId && i.recurrence.type !== 'pick'), overrides, from, to);
@@ -61,22 +61,23 @@ async function buildDesired(items: Item[], overrides: Record<string, Override>, 
       start: timed ? dt(o.date, timeToMin(o.time!), tz) : { date: o.date },
       end: timed ? dt(o.date, timeToMin(o.time!) + Math.max(o.durationMin, 15), tz) : { date: addDays(o.date, 1) },
       colorId: COLOR[o.item.category],
-      // With push configured every alert comes from Routine VdM itself, so the calendar stays silent.
+      // З push усі сповіщення шле Routine VdM, тож календар мовчить.
       reminders: { useDefault: false as const, overrides: !pushConfigured && timed && o.item.remindBefore !== null ? [{ method: 'popup' as const, minutes: REMIND_LEAD_MIN }] : [] },
     };
     const sig = (await sha256Hex(JSON.stringify(base))).slice(0, 16);
-    // Birthdays are never removed from the calendar by this app (keep marker).
+    // Дні народження додаток із календаря не видаляє (позначка keep).
     const priv = { routine: '1' as const, sig, ...(o.item.category === 'birthday' ? { keep: '1' as const } : {}) };
     out.set(id, { ev: { ...base, extendedProperties: { private: priv } }, occ: o });
   }
   return out;
 }
 
+/** Бажані події календаря за діапазон (для тестів і перевірок). */
 export async function buildEvents(items: Item[], overrides: Record<string, Override>, from: DateStr, to: DateStr, tz: string): Promise<Map<string, EventBody>> {
   return new Map([...(await buildDesired(items, overrides, from, to, tz))].map(([id, v]) => [id, v.ev]));
 }
 
-/** Event as returned by the Calendar API (only the fields we request). `cal` defaults to 'primary'. */
+/** Подія з Calendar API (лише запитані поля); `cal` — календар, з якого її прочитано. */
 export interface RemoteEvent {
   id: string;
   cal?: string;
@@ -90,39 +91,38 @@ export interface RemoteEvent {
   reminders?: { useDefault?: boolean; overrides?: { method: string; minutes: number }[] };
   attendees?: { self?: boolean; responseStatus?: string }[];
 }
-export interface CalendarRef { id: string; writable: boolean }
 
+/** Зміна з боку календаря, яку застосовує додаток. */
 export type PullAction =
   | { t: 'move'; occ: Occurrence; date: DateStr; time?: TimeStr; durationMin?: number }
   | { t: 'skip'; occ: Occurrence }
   | { t: 'importItem'; item: Item; isNew: boolean }
   | { t: 'deleteItem'; id: string };
 
+/** План синхронізації: що записати в календар і що змінити в додатку. */
 export interface Plan {
-  /** Our own events in the primary calendar. */
+  /** Наші власні події в основному календарі. */
   upsert: { ev: EventBody; isNew: boolean }[];
   remove: string[];
-  /** App edits to imported events on writable calendars. */
+  /** Зміни з додатка до імпортованих подій. */
   patch: { cal: string; id: string; body: Record<string, unknown> }[];
-  /** Imported events whose item the user deleted in the app. */
+  /** Імпортовані події, чию справу видалено в додатку. */
   removeForeign: { cal: string; id: string }[];
-  /** Calendar-side changes to apply to the app. */
+  /** Зміни з боку календаря, які треба застосувати в додатку. */
   actions: PullAction[];
 }
 
 const upd = (r: RemoteEvent) => (r.updated ? Date.parse(r.updated) : 0);
-const calOf = (r: { cal?: string }) => r.cal ?? 'primary';
-const slug = (cal: string) => cal.replace(/[^a-z0-9]/gi, '').slice(0, 16);
-export const itemIdFor = (cal: string, eventId: string) => (cal === 'primary' ? `gcal-${eventId}` : `gcal-${slug(cal)}-${eventId}`);
-const gkey = (cal: string, id: string) => `${cal}|${id}`;
+/** Id справи, імпортованої з події основного календаря. */
+const itemIdFor = (eventId: string) => `gcal-${eventId}`;
 const IMPORTABLE = new Set([undefined, 'default', 'birthday']);
 
-/** Wall-clock parts exactly as written in the event (our events carry the timezone they were pushed with). */
+/** Дата й час так, як записано в події (наші події несуть пояс, з яким їх записано). */
 const wall = (p?: { date?: string; dateTime?: string }) => (p?.dateTime ? { date: p.dateTime.slice(0, 10), time: p.dateTime.slice(11, 16) } : p?.date ? { date: p.date } : null);
 const minutesBetween = (a: { date: string; time?: string }, b: { date: string; time?: string }) =>
   (parseDate(b.date).getTime() - parseDate(a.date).getTime()) / 86_400_000 * 1440 + timeToMin(b.time ?? '00:00') - timeToMin(a.time ?? '00:00');
 
-/** What the calendar says about one of our events, if it differs from the app's idea of the occurrence. */
+/** Що каже календар про нашу подію, якщо це відрізняється від стану в додатку. */
 function calendarEdit(r: RemoteEvent, occ: Occurrence): { date: DateStr; time?: TimeStr; durationMin?: number } | null {
   const s = wall(r.start);
   if (!s) return null;
@@ -136,7 +136,7 @@ function calendarEdit(r: RemoteEvent, occ: Occurrence): { date: DateStr; time?: 
   return { date: s.date, time: s.time, ...(durChanged ? { durationMin: dur } : {}) };
 }
 
-/** Foreign (not ours) event → local date/time on this device. */
+/** Чужа подія → місцеві дата й час на цьому пристрої. */
 function foreign(r: RemoteEvent): { date: DateStr; time?: TimeStr; durationMin: number } | null {
   if (r.start?.dateTime) {
     const d = new Date(r.start.dateTime);
@@ -153,18 +153,17 @@ const patchBody = (title: string, date: DateStr, time: TimeStr | undefined, dur:
 });
 
 /**
- * Pure two-way reconciliation across the primary calendar (our own events + imported ones) and any extra calendars.
- * Conflicts: for our events, if the app's content hash (sig) is unchanged since the last push the calendar edit wins;
- * otherwise (and for imported events) the later edit wins (Google `updated` vs app `updatedAt`).
+ * Чисте двостороннє узгодження з основним календарем (наші події + імпортовані).
+ * Конфлікти: для наших подій, якщо зміст у додатку (sig) не мінявся з останнього запису, перемагає зміна в календарі;
+ * інакше (і для імпортованих) — пізніша зміна (`updated` у Google проти `updatedAt` у додатку).
  */
 export async function planSync(
   items: Item[], overrides: Record<string, Override>, deleted: Record<string, number>,
   remote: RemoteEvent[], from: DateStr, to: DateStr, tz: string,
-  calendars: CalendarRef[] = [{ id: 'primary', writable: true }],
 ): Promise<Plan> {
   const desired = await buildDesired(items, overrides, from, to, tz);
-  const writable = new Map(calendars.map((c) => [c.id, c.writable]));
-  const ours = new Map(remote.filter((r) => calOf(r) === 'primary').map((r) => [r.id, r]));
+  const cal = 'primary';
+  const ours = new Map(remote.map((r) => [r.id, r]));
   const plan: Plan = { upsert: [], remove: [], patch: [], removeForeign: [], actions: [] };
 
   for (const [id, { ev, occ }] of desired) {
@@ -172,8 +171,8 @@ export async function planSync(
     const appTs = Math.max(ts(occ.item), ts(overrides[occ.key]));
     if (!r) { plan.upsert.push({ ev, isNew: true }); continue; }
     if (r.status === 'cancelled') {
-      if (upd(r) > appTs) plan.actions.push({ t: 'skip', occ });   // deleted in the calendar after the last app change
-      else plan.upsert.push({ ev, isNew: true });                  // app changed later → bring it back
+      if (upd(r) > appTs) plan.actions.push({ t: 'skip', occ });   // видалено в календарі після останньої зміни в додатку
+      else plan.upsert.push({ ev, isNew: true });                  // у додатку змінено пізніше → повертаємо
       continue;
     }
     const sig = r.extendedProperties?.private?.sig;
@@ -183,20 +182,19 @@ export async function planSync(
   }
 
   const gItems = items.filter((i) => i.gcalId);
-  const gcal = new Map(gItems.map((i) => [gkey(i.gcalCal ?? 'primary', i.gcalId!), i]));
+  const gcal = new Map(gItems.map((i) => [i.gcalId!, i]));
   const gOcc = new Map(occurrencesInRange(gItems, overrides, from, to).occurrences.map((o) => [o.item.id, o]));
 
   for (const r of remote) {
-    const cal = calOf(r);
-    if (cal === 'primary' && HEX64.test(r.id)) {
+    if (HEX64.test(r.id)) {
       if (r.status !== 'cancelled' && !desired.has(r.id) && r.extendedProperties?.private?.keep !== '1') plan.remove.push(r.id);
       continue;
     }
     if (!IMPORTABLE.has(r.eventType)) continue;
-    // Birthdays are read-only for us regardless of calendar permissions: never edited or deleted in the calendar.
-    const canWrite = (writable.get(cal) ?? false) && r.eventType !== 'birthday' && cal !== BIRTHDAYS_ID;
-    const existing = gcal.get(gkey(cal, r.id));
-    const itemId = itemIdFor(cal, r.id);
+    // Дні народження для нас лише для читання: не редагуємо й не видаляємо їх у календарі.
+    const canWrite = r.eventType !== 'birthday';
+    const existing = gcal.get(r.id);
+    const itemId = itemIdFor(r.id);
     const declined = r.attendees?.some((a) => a.self && a.responseStatus === 'declined');
     if (r.status === 'cancelled' || declined) {
       if (existing && upd(r) > ts(existing)) plan.actions.push({ t: 'deleteItem', id: existing.id });
@@ -208,7 +206,7 @@ export async function planSync(
     const rawTitle = r.summary?.trim() || '(без назви)';
     const remind = !f.time ? null : r.reminders?.useDefault ? 10 : (r.reminders?.overrides?.find((o) => o.method === 'popup')?.minutes ?? null);
     const next: Item = {
-      id: itemId, gcalId: r.id, ...(cal === 'primary' ? {} : { gcalCal: cal }),
+      id: itemId, gcalId: r.id,
       title: isBirthday && !rawTitle.startsWith('🎂') ? `🎂 ${rawTitle}` : rawTitle,
       category: isBirthday ? 'birthday' : existing?.category ?? 'personal',
       startDate: f.date, recurrence: { type: 'once' }, durationMin: f.durationMin, remindBefore: existing ? existing.remindBefore : remind,
@@ -218,7 +216,7 @@ export async function planSync(
     if (!existing) {
       const tomb = deleted[itemId];
       if (tomb !== undefined && upd(r) <= tomb) {
-        if (canWrite) plan.removeForeign.push({ cal, id: r.id }); // deleted in the app → delete in the calendar too
+        if (canWrite) plan.removeForeign.push({ cal, id: r.id }); // видалено в додатку → видаляємо і в календарі
         continue;
       }
       plan.actions.push({ t: 'importItem', item: next, isNew: true });
@@ -275,7 +273,7 @@ async function remove(cid: string, id: string, cal = 'primary') {
   catch (e) { if (!(e instanceof DriveError && (e.kind === 'notfound' || e.status === 410))) throw e; }
 }
 
-/** Only events carrying our marker, except birthdays (used for purge). */
+/** Лише події з нашим маркером, крім днів народження (для очищення). */
 async function listOurs(cid: string): Promise<string[]> {
   const out: string[] = [];
   let pageToken = '';
@@ -289,8 +287,7 @@ async function listOurs(cid: string): Promise<string[]> {
   return out;
 }
 
-/** Everything in the window, including cancelled events (needed to notice deletions made in the calendar). */
-/** Усі події календаря за діапазон (для сторінки «Календар»); скасовані повертає теж — фільтрує викликач. */
+/** Усі події календаря за діапазон, разом зі скасованими (щоб помітити видалення в календарі); для сторінки «Календар» їх відкидає викликач. */
 export async function listWindow(cid: string, cal: string, from: string, to: string): Promise<RemoteEvent[]> {
   const out: RemoteEvent[] = [];
   let pageToken = '';
@@ -308,32 +305,20 @@ export async function listWindow(cid: string, cal: string, from: string, to: str
   return out;
 }
 
-async function pool<T>(jobs: (() => Promise<T>)[], size = 4) {
-  let i = 0;
-  await Promise.all(Array.from({ length: Math.min(size, jobs.length) }, async () => { while (i < jobs.length) await jobs[i++]!(); }));
-}
-
-export interface CalResult { created: number; updated: number; deleted: number; moved: number; skipped: number; imported: number; pushedBack: number; warn?: string }
+/** Підсумок синхронізації (показується в «Ще → Інтеграції»). */
+export interface CalResult { created: number; updated: number; deleted: number; moved: number; skipped: number; imported: number; pushedBack: number }
 
 /**
- * Two-way sync of the window [from, to]. Pushes app changes to the calendar and returns the calendar-side changes
- * (moves, deletions, new events) for the caller to apply to the app.
+ * Двостороння синхронізація з основним календарем за [from, to]: зміни додатка пишемо в календар,
+ * а зміни з календаря (перенесення, видалення, нові події) повертаємо викликачу, щоб той застосував їх у додатку.
  */
 export async function syncCalendar(
   cid: string, items: Item[], overrides: Record<string, Override>, deleted: Record<string, number>, from: DateStr, to: DateStr,
-  extra: CalendarRef[] = [],
 ): Promise<{ result: CalResult; actions: PullAction[] }> {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const calendars: CalendarRef[] = [{ id: 'primary', writable: true }, ...extra];
   const remote = await withRetry(() => listWindow(cid, 'primary', from, to));
-  const skippedCals: string[] = [];
-  for (const c of extra) {
-    try { remote.push(...(await withRetry(() => listWindow(cid, c.id, from, to)))); }
-    catch (e) { if (e instanceof DriveError && (e.kind === 'notfound' || e.kind === 'config')) skippedCals.push(c.id); else throw e; }
-  }
-  const plan = await planSync(items, overrides, deleted, remote, from, to, tz, calendars.filter((c) => !skippedCals.includes(c.id)));
+  const plan = await planSync(items, overrides, deleted, remote, from, to, tz);
   const r: CalResult = { created: 0, updated: 0, deleted: 0, moved: 0, skipped: 0, imported: 0, pushedBack: 0 };
-  if (skippedCals.length) r.warn = `Не вдалося прочитати календар: ${skippedCals.join(', ')}`;
   const jobs: (() => Promise<void>)[] = [];
   for (const { ev, isNew } of plan.upsert) jobs.push(async () => { await withRetry(() => upsert(cid, ev)); isNew ? r.created++ : r.updated++; });
   for (const id of plan.remove) jobs.push(async () => { await withRetry(() => remove(cid, id)); r.deleted++; });
@@ -346,7 +331,7 @@ export async function syncCalendar(
   return { result: r, actions: plan.actions };
 }
 
-/** Removes the events this app created (imported events and birthdays are never touched). */
+/** Видаляє події, створені додатком (імпортовані й дні народження не чіпає). */
 export async function purgeCalendar(cid: string): Promise<number> {
   const ids = await withRetry(() => listOurs(cid));
   await pool(ids.map((id) => () => withRetry(() => remove(cid, id))));

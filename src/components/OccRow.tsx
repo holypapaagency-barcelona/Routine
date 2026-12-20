@@ -7,6 +7,7 @@ import { STATUS_STYLE, cx } from './ui';
 
 const NEXT: Record<Status, Status> = { pending: 'done', done: 'pending', partial: 'done', skipped: 'pending' };
 
+/** Рядок справи: статус, час, категорія, перенесення, час за таймером, прострочення. */
 export function OccRow({
   occ, onToggle, onOpen, onStart, selected, selecting, compact,
 }: {
@@ -23,7 +24,7 @@ export function OccRow({
   const st = STATUS_STYLE[occ.status];
   const ghost = !!occ.ghost;
   const overdue = !ghost && occ.status === 'pending' && occ.date < today();
-  /** Overdue or skipped: pink background in a red frame. */
+  /** Прострочена або пропущена: рожевий фон у червоній рамці. */
   const missed = overdue || (!ghost && occ.status === 'skipped');
   return (
     <div className={cx('flex items-center gap-2 rounded-2xl border p-2 pl-3 shadow-sm', missed ? 'border-rose-300 border-l-4 border-l-rose-500 bg-rose-50' : 'bg-surface', selected ? 'border-indigo-500 ring-2 ring-indigo-100' : !missed && 'border-slate-200', ghost && 'opacity-60')}>

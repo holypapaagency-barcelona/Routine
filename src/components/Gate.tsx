@@ -5,6 +5,7 @@ import { Btn } from './ui';
 
 type State = { s: 'checking' } | { s: 'locked'; msg?: string } | { s: 'denied' } | { s: 'ok' };
 
+/** Екран входу: пускає лише власника (хеш пошти Google); довірений пристрій — без екрана. */
 export function Gate({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>(!gateEnabled || recentlyVerified() ? { s: 'ok' } : { s: 'checking' });
   const [clientId, setClientId] = useState(savedClientId);

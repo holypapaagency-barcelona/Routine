@@ -5,9 +5,10 @@ import { diffDays, range, weekday } from './date';
 export const sortPicks = (items: Item[]): Item[] =>
   items.filter((i) => i.recurrence.type === 'pick' && !i.archived).sort((a, b) => a.title.localeCompare(b.title, 'uk', { sensitivity: 'base' }));
 
+/** Ключ повторення: `id справи|початкова дата`. */
 export const okey = (itemId: string, origin: DateStr) => `${itemId}|${origin}`;
 
-/** Does the item's recurrence rule generate an occurrence on `date`? */
+/** Чи дає правило повторення справи повторення на `date`? */
 export function ruleHits(item: Item, date: DateStr): boolean {
   if (item.archived) return false;
   if (date < item.startDate) return false;
@@ -33,6 +34,7 @@ export function ruleHits(item: Item, date: DateStr): boolean {
 const isPick = (item: Item) => item.recurrence.type === 'pick';
 const pickedOk = (item: Item, ov: Override | undefined) => !isPick(item) || ov?.picked === true;
 
+/** Повторення справи на початкову дату з урахуванням корекції (статус, перенесення, час, тривалість). */
 export function buildOcc(item: Item, origin: DateStr, ov: Override | undefined): Occurrence {
   const moved = ov?.moveTo;
   const date = moved?.date ?? origin;
@@ -55,8 +57,8 @@ const byTime = (a: Occurrence, b: Occurrence) =>
   (a.time ?? '99:99').localeCompare(b.time ?? '99:99') || a.item.title.localeCompare(b.item.title, 'uk');
 
 /**
- * Occurrences whose EFFECTIVE date is in [from, to] (sorted by date/time),
- * plus ghosts for occurrences whose ORIGIN is in range but were moved elsewhere.
+ * Повторення, чия ФАКТИЧНА дата в [from, to] (за датою й часом),
+ * плюс «привиди» тих, чия ПОЧАТКОВА дата в діапазоні, але їх перенесено.
  */
 export function occurrencesInRange(
   items: Item[],
@@ -73,7 +75,7 @@ export function occurrencesInRange(
       if (ruleHits(item, d)) origins.set(okey(item.id, d), { item, origin: d });
     }
   }
-  // Occurrences moved INTO the range from outside of it.
+  // Повторення, перенесені В діапазон ззовні.
   for (const [key, ov] of Object.entries(overrides)) {
     if (!ov.moveTo || ov.moveTo.date < from || ov.moveTo.date > to || origins.has(key)) continue;
     const [id, origin] = key.split('|') as [string, string];
@@ -102,10 +104,11 @@ export function occurrencesInRange(
   return { occurrences, ghosts };
 }
 
+/** Повторення за один день. */
 export const occurrencesOn = (items: Item[], overrides: Record<string, Override>, date: DateStr) =>
   occurrencesInRange(items, overrides, date, date);
 
-/** Rebuilds an occurrence from its key (`itemId|originDate`), e.g. when a notification button is tapped. */
+/** Відновлює повторення з ключа (`itemId|originDate`), напр. після дотику по кнопці сповіщення. */
 export function findOcc(items: Item[], overrides: Record<string, Override>, key: string): Occurrence | undefined {
   const [id, origin] = key.split('|') as [string, string];
   const item = items.find((i) => i.id === id);

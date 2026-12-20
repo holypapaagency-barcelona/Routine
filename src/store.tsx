@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import type { AppData, DateStr, Item, Occurrence, Override, Status, TimeStr } from './types';
 import { STORAGE_KEY, load, parseData, save } from './lib/storage';
-import { ensureDefaultPicks, withoutDemo } from './seed';
+import { ensureDefaultPicks, isObsolete, withoutItems } from './seed';
 import { okey } from './lib/schedule';
 import { merge, sameDoc, toDoc, type SyncDoc } from './lib/merge';
 
@@ -14,14 +14,14 @@ type Action =
   | { t: 'move'; occs: Occurrence[]; date: DateStr; time?: TimeStr; now: number }
   | { t: 'resetMove'; occs: Occurrence[]; now: number }
   | { t: 'patch'; occ: Occurrence; patch: Pick<Override, 'time' | 'durationMin'>; now: number }
-  /** Replace everything (import / clear / demo); old records become tombstones so other devices follow. */
+  /** Замінити все (імпорт JSON); старі записи стають tombstone, щоб інші пристрої теж їх прибрали. */
   | { t: 'reset'; data: AppData; now: number }
-  /** Replace verbatim (another tab already stamped it). */
+  /** Замінити як є (інша вкладка вже проставила час змін). */
   | { t: 'raw'; data: AppData }
   | { t: 'remote'; doc: SyncDoc }
   | { t: 'notifications'; on: boolean };
 
-/** Overrides are never removed (an empty one is a "cleared" marker that wins the merge); each write is stamped. */
+/** Корекції ніколи не видаляються (порожня — позначка «скинуто», що виграє злиття); кожен запис отримує час зміни. */
 function setOv(map: Record<string, Override>, key: string, now: number, fn: (o: Override) => Override) {
   const { updatedAt: _u, ...base } = map[key] ?? {};
   const next = fn(base);
@@ -62,7 +62,7 @@ function reducer(s: AppData, a: Action): AppData {
       for (const o of a.occs) {
         setOv(overrides, o.key, a.now, (x) => {
           const { time: _t, moveTo: _m, ...rest } = x;
-          // Moving back to the origin date without a new time = cancel the move.
+          // Повернення на початкову дату без нового часу = скасування перенесення.
           if (a.date === o.origin && a.time === undefined) return rest;
           return { ...rest, moveTo: { date: a.date, ...(a.time ? { time: a.time } : {}) } };
         });
@@ -109,7 +109,7 @@ interface Api {
   /** Обирає (on) або знімає рутину «на вибір» на день. */
   pick(itemId: string, date: DateStr, on: boolean): void;
   setStatus(occs: Occurrence[], status: Status): void;
-  /** Marks done and adds the timer's seconds to the time spent. */
+  /** Позначає виконаною й додає секунди таймера до витраченого часу. */
   finish(key: string, sec: number): void;
   move(occs: Occurrence[], date: DateStr, time?: TimeStr): void;
   resetMove(occs: Occurrence[]): void;
@@ -121,8 +121,10 @@ interface Api {
 
 const Ctx = createContext<Api | null>(null);
 
+/** Єдине джерело даних додатка: reducer + збереження в localStorage + синхронізація між вкладками. */
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [data, dispatch] = useReducer(reducer, undefined, () => ensureDefaultPicks(withoutDemo(load(), Date.now()))); // демо-справи з попередніх версій прибираємо раз і назавжди (tombstone → зникнуть і на інших пристроях)
+  // Під час запуску: прибрати залишки старих версій (демо, додаткові календарі) і додати базові рутини «на вибір».
+  const [data, dispatch] = useReducer(reducer, undefined, () => ensureDefaultPicks(withoutItems(load(), isObsolete, Date.now())));
   const [persistError, setPersistError] = useState(false);
   const skipNext = useRef(false);
 
@@ -131,7 +133,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setPersistError(!save(data));
   }, [data]);
 
-  // Keep several open tabs/windows in sync.
+  // Кілька відкритих вкладок/вікон бачать зміни одна одної.
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
       if (e.key !== STORAGE_KEY || !e.newValue) return;
@@ -144,9 +146,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('storage', onStorage);
   }, []);
 
-  const api = useMemo<Api>(() => ({
-    data,
-    persistError,
+  // Дії стабільні (не залежать від даних): хуки, що їх використовують у useCallback, не перезапускаються на кожну зміну.
+  const actions = useMemo<Omit<Api, 'data' | 'persistError'>>(() => ({
     upsertItem: (item) => dispatch({ t: 'upsertItem', item, now: Date.now() }),
     deleteItem: (id) => dispatch({ t: 'deleteItem', id, now: Date.now() }),
     pick: (itemId, date, on) => dispatch({ t: 'pick', itemId, date, on, now: Date.now() }),
@@ -158,11 +159,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     importData: (raw) => dispatch({ t: 'reset', data: parseData(raw), now: Date.now() }),
     applyRemote: (doc) => dispatch({ t: 'remote', doc }),
     setNotifications: (on) => dispatch({ t: 'notifications', on }),
-  }), [data, persistError]);
+  }), []);
+  const api = useMemo<Api>(() => ({ data, persistError, ...actions }), [data, persistError, actions]);
 
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }
 
+/** Дані й дії над ними (усередині StoreProvider). */
 export function useStore(): Api {
   const v = useContext(Ctx);
   if (!v) throw new Error('useStore outside StoreProvider');

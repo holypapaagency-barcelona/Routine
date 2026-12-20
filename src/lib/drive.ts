@@ -1,11 +1,21 @@
 import { parseDoc, type SyncDoc } from './merge';
 
-const SCOPE = 'openid email https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly';
+const SCOPE = 'openid email https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/calendar.events';
 const FILE_NAME = 'routine-data.json';
 
+/** Вид помилки зовнішнього API (Google, Trello): від нього залежить, що показати й чи повторювати. */
 export type ErrKind = 'auth' | 'offline' | 'config' | 'notfound' | 'rate' | 'api';
 export class DriveError extends Error {
   constructor(message: string, public kind: ErrKind, public status?: number) { super(message); }
+}
+
+/** Стан інтеграції в інтерфейсі (Drive, Календар, Trello). */
+export type SyncStatus = 'off' | 'idle' | 'syncing' | 'needs-auth' | 'offline' | 'error';
+
+/** Будь-яку помилку → повідомлення і стан інтеграції (`fallback` — текст для невідомих помилок). */
+export function failure(e: unknown, fallback: string): { message: string; status: SyncStatus } {
+  const err = e instanceof DriveError ? e : new DriveError(e instanceof Error ? e.message : fallback, 'api');
+  return { message: err.message, status: err.kind === 'auth' ? 'needs-auth' : err.kind === 'offline' ? 'offline' : 'error' };
 }
 
 let gis: Promise<void> | null = null;
@@ -26,7 +36,7 @@ const TOKEN_KEY = 'routine.gtoken.v1';
 const HINT_KEY = 'routine.gemail.v1';
 type Tok = { value: string; exp: number };
 
-/** The access token lives ~1 h; keep it across app restarts so reopening within that time needs no sign-in at all. */
+/** Токен доступу живе ~1 год; зберігаємо його між запусками, щоб у цей час не входити знову. */
 function loadToken(): Tok | null {
   try {
     const t = JSON.parse(localStorage.getItem(TOKEN_KEY) ?? 'null') as Tok | null;
@@ -38,13 +48,14 @@ const setTok = (t: Tok | null) => {
   tok = t;
   try { if (t) localStorage.setItem(TOKEN_KEY, JSON.stringify(t)); else localStorage.removeItem(TOKEN_KEY); } catch { /* ignore */ }
 };
-/** Last signed-in account: lets Google approve silently, with no account chooser. */
+/** Останній акаунт: Google підтверджує вхід тихо, без вибору акаунта. */
 const emailHint = () => { try { return localStorage.getItem(HINT_KEY) ?? ''; } catch { return ''; } };
 const setHint = (e: string) => { try { if (e) localStorage.setItem(HINT_KEY, e); else localStorage.removeItem(HINT_KEY); } catch { /* ignore */ } };
 
+/** Забути збережений токен (наступний запит отримає новий). */
 export const forgetToken = () => setTok(null);
 
-/** interactive=true must be called from a user gesture (opens Google's popup). */
+/** interactive=true — лише з дотику користувача (відкриває вікно Google). */
 export async function getToken(clientId: string, interactive: boolean): Promise<string> {
   if (tok && tok.exp > Date.now()) return tok.value;
   await loadGis();
@@ -60,12 +71,12 @@ export async function getToken(clientId: string, interactive: boolean): Promise<
       error_callback: (e) => reject(new DriveError(e.type === 'popup_closed' ? 'Вікно входу закрито' : 'Потрібен вхід у Google', 'auth')),
     });
     const hint = emailHint();
-    // With a known account the popup closes by itself (no chooser); otherwise ask which account.
+    // Зі знайомим акаунтом вікно закривається саме; інакше Google питає, який акаунт.
     client.requestAccessToken({ prompt: interactive && !hint ? 'select_account' : '', ...(hint ? { login_hint: hint } : {}) });
   });
 }
 
-/** Authorized fetch against any Google API; maps HTTP failures to DriveError. */
+/** Запит до будь-якого Google API з токеном; HTTP-помилки → DriveError із видом помилки. */
 export async function gapi(clientId: string, url: string, init: RequestInit = {}, retry = true): Promise<Response> {
   const t = await getToken(clientId, false);
   let res: Response;
@@ -95,7 +106,7 @@ export async function gapi(clientId: string, url: string, init: RequestInit = {}
 const API = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 
-/** Oldest file wins if several devices raced to create it. */
+/** Якщо кілька пристроїв одночасно створили файл, перемагає найстаріший. */
 export async function findFile(clientId: string, name = FILE_NAME): Promise<string | null> {
   const q = encodeURIComponent(`name='${name}' and trashed=false`);
   const res = await gapi(clientId, `${API}?spaces=appDataFolder&q=${q}&orderBy=createdTime&pageSize=10&fields=files(id)`);
@@ -103,6 +114,7 @@ export async function findFile(clientId: string, name = FILE_NAME): Promise<stri
   return j.files?.[0]?.id ?? null;
 }
 
+/** Завантажує й перевіряє файл даних; пошкоджений — помилка (синхронізація зупиняється, дані не губляться). */
 export async function download(clientId: string, fileId: string): Promise<SyncDoc> {
   const res = await gapi(clientId, `${API}/${fileId}?alt=media`);
   let raw: unknown;
@@ -110,13 +122,15 @@ export async function download(clientId: string, fileId: string): Promise<SyncDo
   try { return parseDoc(raw); } catch (e) { throw new DriveError(`${e instanceof Error ? e.message : 'Хмарний файл пошкоджено'} — синхронізацію зупинено`, 'api'); }
 }
 
+/** Вивантажує файл даних (створює, якщо його ще немає); повертає id файлу. */
 export const upload = (clientId: string, fileId: string | null, doc: SyncDoc) => uploadJson(clientId, fileId, FILE_NAME, doc);
 
-/** Any small JSON file in the app's hidden Drive folder (used to relay Laboratory VdM notifications to the phone). */
+/** Невеликий JSON у прихованій папці додатка на Drive (резервний канал сповіщень Laboratory VdM). */
 export async function downloadJson<T>(clientId: string, fileId: string): Promise<T> {
   return (await (await gapi(clientId, `${API}/${fileId}?alt=media`)).json()) as T;
 }
 
+/** Вивантажує JSON у приховану папку додатка: оновлює за id або створює новий файл. */
 export async function uploadJson(clientId: string, fileId: string | null, name: string, value: unknown): Promise<string> {
   const body = JSON.stringify(value);
   if (fileId) {
@@ -131,13 +145,14 @@ export async function uploadJson(clientId: string, fileId: string | null, name: 
   return ((await res.json()) as { id: string }).id;
 }
 
+/** Вихід: відкликає токен у Google і забуває акаунт на цьому пристрої. */
 export function revoke() {
   if (tok && typeof google !== 'undefined') google.accounts.oauth2.revoke(tok.value, () => {});
   setTok(null);
   setHint('');
 }
 
-/** Verified email of the Google account that granted the token. */
+/** Підтверджена пошта акаунта Google, що видав токен. */
 export async function userEmail(clientId: string, interactive: boolean): Promise<string> {
   const t = await getToken(clientId, interactive);
   let res: Response;

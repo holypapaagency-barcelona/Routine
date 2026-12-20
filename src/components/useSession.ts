@@ -103,7 +103,7 @@ export function useSession(onPrompt: (o: Occurrence) => void, onPicks: () => voi
     return () => { stopped = true; clearInterval(iv); document.removeEventListener('visibilitychange', sync); window.removeEventListener('online', sync); };
   }, [publish]);
 
-  // Keep the screen awake while timing so the signal can sound on a phone.
+  // Поки йде таймер, екран не гасне — щоб сигнал пролунав і на телефоні.
   useEffect(() => {
     if (!running) return;
     let lock: WakeLockSentinel | undefined;
@@ -113,7 +113,7 @@ export function useSession(onPrompt: (o: Occurrence) => void, onPicks: () => voi
     return () => { document.removeEventListener('visibilitychange', acquire); void lock?.release().catch(() => undefined); };
   }, [running]);
 
-  // Taps on notification buttons (running app: message; closed app: ?act=&key= in the URL).
+  // Дотики по кнопках сповіщень (додаток відкритий — повідомлення від SW; закритий — ?act=&key= в адресі).
   useEffect(() => {
     const handle = (action: string, key: string) => {
       if (key === PICKS_KEY) { onPicks(); return; }

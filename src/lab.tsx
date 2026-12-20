@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { pushNotice } from './lib/notice';
 import { downloadJson, findFile, uploadJson } from './lib/drive';
 import { fetchLab, pushConfigured } from './lib/push';
+import { driveClientId as driveClient } from './lib/gate';
+import { usePoll } from './components/usePoll';
 
 const CFG_KEY = 'routine.lab.v1';
 const SEEN_KEY = 'routine.lab.seen';
@@ -10,14 +12,12 @@ const RELAY_FILE = 'routine-lab.json';
 const RELAY_PUSH_MS = 10 * 60_000;
 
 interface Relay { generated: number; items: LabItem[]; infusions?: LabInfusion[] }
-/** Drive sync settings (the same Google session the app already uses), or null when sync is off. */
-const driveClient = (): string | null => {
-  try { const c = JSON.parse(localStorage.getItem('routine.sync.v1') ?? 'null') as { enabled?: boolean; clientId?: string } | null; return c?.enabled && c.clientId ? c.clientId : null; } catch { return null; }
-};
 
 /** Активне настоювання: перебіг (лише перегляд; керується в KupazhLab на макбуку). `left` — днів до завершення, від'ємне — прострочено. */
 export interface LabInfusion { id: number | string; name: string; start: string; days: number; end: string; left: number }
+/** Сповіщення KupazhLab: `id` з префіксом групи (`stock:`, `infusion:`, `integrity:` …). */
 export interface LabItem { id: string; level: 'critical' | 'warning'; title: string; body: string }
+/** Підвкладки Laboratory: Заміси і Склад. */
 export type LabGroup = 'stock' | 'batches';
 /** Склад — залишки (`stock:*`); Заміси — настоювання, зв'язки міксів і все інше (`infusion:*`, `integrity:*`, …). */
 export const groupOf = (i: LabItem): LabGroup => (i.id.startsWith('stock:') ? 'stock' : 'batches');
@@ -35,7 +35,7 @@ interface Api {
   /** 'cloud' = notifier на макбуку надсилає список у Worker (телефон, найсвіжіше); 'drive' = резерв через Google Drive. */
   source: 'local' | 'cloud' | 'drive';
   cfg: Cfg;
-  /** number of critical notifications (tab badge) */
+  /** Кількість критичних сповіщень (бейдж вкладки). */
   critical: number;
   setCfg(c: Cfg): void;
   refresh(): void;
@@ -48,13 +48,14 @@ const loadSeen = (): Set<string> => {
   try { return new Set(JSON.parse(localStorage.getItem(SEEN_KEY) ?? '[]') as string[]); } catch { return new Set(); }
 };
 
-/** Notifications not seen in the previous poll; `seenNext` is the full current id set (so a resolved-then-returning alert fires again). */
+/** Сповіщення, яких не було в попередньому опитуванні; `seenNext` — увесь поточний набір id (тож зникле й повернене сповіщення спрацює знову). */
 export function pickNew(items: LabItem[], seen: ReadonlySet<string>): { fresh: LabItem[]; seenNext: Set<string> } {
   return { fresh: items.filter((i) => !seen.has(i.id)), seenNext: new Set(items.map((i) => i.id)) };
 }
 
 const Ctx = createContext<Api | null>(null);
 
+/** Сповіщення Laboratory VdM: з локального notifier.py (макбук), з Worker або з Drive (телефон). */
 export function LabProvider({ children }: { children: ReactNode }) {
   const [cfg, setCfgState] = useState<Cfg>(loadCfg);
   const [items, setItems] = useState<LabItem[]>([]);
@@ -83,7 +84,7 @@ export function LabProvider({ children }: { children: ReactNode }) {
     else if (crit.length > 3) pushNotice({ title: '🧪 Лабораторія: потрібна увага', body: `Нових сповіщень: ${crit.length} (склад, настоювання, зв'язки)` });
   };
 
-  /** The computer with the notifier shares the list through Drive so the phone can read it. */
+  /** Комп'ютер із notifier ділиться списком через Google Drive (резервний канал для телефона). */
   const pushRelay = async (list: LabItem[], inf: LabInfusion[]) => {
     const id = driveClient();
     if (!id) return;
@@ -93,7 +94,7 @@ export function LabProvider({ children }: { children: ReactNode }) {
       if (relayId.current === undefined) relayId.current = await findFile(id, RELAY_FILE);
       relayId.current = await uploadJson(id, relayId.current, RELAY_FILE, { generated: Date.now(), items: list, infusions: inf } satisfies Relay);
       pushed.current = { sig, at: Date.now() };
-    } catch { /* relay is best-effort */ }
+    } catch { /* резервний канал: помилка не критична */ }
   };
 
   /** Телефон: список, який notifier.py сам надсилає у Worker (працює, навіть коли Routine VdM на макбуку закрито). */
@@ -131,21 +132,16 @@ export function LabProvider({ children }: { children: ReactNode }) {
       apply(list, 'local', Date.now(), inf);
       void pushRelay(list, inf);
     } catch (e) {
-      // Not running / blocked (other device, Safari, browser denied local-network access): fall back to the Drive relay.
+      // notifier недоступний (інший пристрій, Safari, браузер заборонив локальну мережу): беремо список із Worker, далі з Drive.
       if (e instanceof TypeError && ((await pullCloud()) || (await pullRelay()))) return;
       setStatus(e instanceof TypeError ? 'offline' : 'error');
       setMessage(e instanceof TypeError ? (driveClient() ? 'Даних ще немає: відкрийте Routine VdM у Chrome на комп’ютері, де працює сервер сповіщень' : 'Сервер сповіщень недоступний. Увімкніть синхронізацію Google у «Ще», щоб бачити сповіщення з комп’ютера') : (e as Error).message);
     } finally { inflight.current = false; }
   }, []);
 
-  useEffect(() => {
-    const kick = () => { if (document.visibilityState === 'visible') void refresh(); };
-    kick();
-    const iv = setInterval(kick, POLL_MS);
-    document.addEventListener('visibilitychange', kick);
-    window.addEventListener('online', kick);
-    return () => { clearInterval(iv); document.removeEventListener('visibilitychange', kick); window.removeEventListener('online', kick); };
-  }, [refresh, cfg.notifierUrl]);
+  usePoll(() => void refresh(), POLL_MS, true, false);
+  // Нова адреса сервера сповіщень → перевірити одразу.
+  useEffect(() => { void refresh(); }, [refresh, cfg.notifierUrl]);
 
   const api = useMemo<Api>(() => ({
     items, infusions, status, message, lastOk, source, cfg,
@@ -157,6 +153,7 @@ export function LabProvider({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }
 
+/** Дані Laboratory (усередині LabProvider). */
 export function useLab(): Api {
   const v = useContext(Ctx);
   if (!v) throw new Error('useLab outside LabProvider');

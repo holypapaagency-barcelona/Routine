@@ -45,13 +45,15 @@ export function Empty({ title, hint, action }: { title: string; hint?: string; a
   );
 }
 
-export const STATUS_STYLE: Record<Status, { dot: string; chip: string; icon: string }> = {
-  pending: { dot: 'bg-slate-300', chip: 'bg-slate-100 text-slate-600', icon: '○' },
-  done: { dot: 'bg-emerald-500', chip: 'bg-emerald-100 text-emerald-700', icon: '✓' },
-  partial: { dot: 'bg-amber-400', chip: 'bg-amber-100 text-amber-700', icon: '◐' },
-  skipped: { dot: 'bg-rose-400', chip: 'bg-rose-100 text-rose-700', icon: '✕' },
+/** Колір і значок кожного статусу справи. */
+export const STATUS_STYLE: Record<Status, { chip: string; icon: string }> = {
+  pending: { chip: 'bg-slate-100 text-slate-600', icon: '○' },
+  done: { chip: 'bg-emerald-100 text-emerald-700', icon: '✓' },
+  partial: { chip: 'bg-amber-100 text-amber-700', icon: '◐' },
+  skipped: { chip: 'bg-rose-100 text-rose-700', icon: '✕' },
 };
 
+/** Модальне вікно: знизу на телефоні, по центру на комп'ютері; закривається тапом по фону. */
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center dark:bg-black/60" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -72,4 +74,5 @@ export const Field = ({ label, children }: { label: string; children: ReactNode 
     {children}
   </label>
 );
+/** Спільний стиль полів введення. */
 export const inputCls = 'h-11 w-full rounded-xl border border-slate-200 bg-surface px-3 text-base outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100';

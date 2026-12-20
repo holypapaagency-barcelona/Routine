@@ -5,6 +5,7 @@ import { WEEKDAYS_SHORT, isTimeStr, today } from '../lib/date';
 import { useStore } from '../store';
 import { Btn, Field, Modal, cx, inputCls } from './ui';
 
+/** Вид справи у формі (збігається з `Recurrence['type']`). */
 export type Kind = 'once' | 'daily' | 'weekdays' | 'interval' | 'yearly' | 'pick';
 const KINDS: { id: Kind; label: string }[] = [
   { id: 'once', label: 'Одноразова' },
@@ -23,6 +24,7 @@ const REMIND = [
   { v: '60', label: 'За годину' },
 ];
 
+/** Створення й редагування справи; для «На вибір» без дат, часу й нагадувань. */
 export function ItemForm({ itemId, defaultDate, defaultCategory, defaultKind, onClose }: { itemId?: string; defaultDate: string; defaultCategory?: string; defaultKind?: Kind; onClose: () => void }) {
   const { data, upsertItem, deleteItem } = useStore();
   const existing = data.items.find((i) => i.id === itemId);
@@ -31,7 +33,7 @@ export function ItemForm({ itemId, defaultDate, defaultCategory, defaultKind, on
   const [kind, setKind] = useState<Kind>(existing?.recurrence.type ?? defaultKind ?? (defaultCategory === 'work' ? 'once' : 'daily'));
   const [days, setDays] = useState<number[]>(existing?.recurrence.type === 'weekdays' ? existing.recurrence.days : [0, 1, 2, 3, 4]);
   const [every, setEvery] = useState(String(existing?.recurrence.type === 'interval' ? existing.recurrence.every : 2));
-  const [start, setStart] = useState(existing?.startDate ?? defaultDate ?? today());
+  const [start, setStart] = useState(existing?.startDate ?? defaultDate);
   const [end, setEnd] = useState(existing?.endDate ?? '');
   const [time, setTime] = useState(existing?.time ?? '');
   const [dur, setDur] = useState(String(existing?.durationMin ?? 30));

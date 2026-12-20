@@ -10,6 +10,7 @@ import { OccRow } from './OccRow';
 import { Btn, Empty, cx } from './ui';
 import { categoryOf } from '../types';
 
+/** Routine → День: розклад дня, прогрес, масові дії, блок «Рутини на вибір». */
 export function DayView({ date, setDate, onOpen, onNew, onNewPick, onEditItem, onPrompt }: { date: DateStr; setDate: (d: DateStr) => void; onOpen: (o: Occurrence) => void; onNew: () => void; onNewPick: () => void; onEditItem: (id: string) => void; onPrompt: (o: Occurrence) => void }) {
   const { data, setStatus, move, pick } = useStore();
   const [selecting, setSelecting] = useState(false);

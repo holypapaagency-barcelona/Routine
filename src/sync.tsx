@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AUTO_SYNC_MS } from './lib/autosync';
-import { DriveError, download, findFile, forgetToken, getToken, revoke, upload } from './lib/drive';
+import { DriveError, download, failure, findFile, forgetToken, getToken, revoke, upload, type SyncStatus } from './lib/drive';
+import { usePoll } from './components/usePoll';
 import { merge, sameDoc, toDoc } from './lib/merge';
 import { useStore } from './store';
 
@@ -8,7 +9,6 @@ const CFG_KEY = 'routine.sync.v1';
 const ENV_CLIENT = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? '';
 
 interface Config { enabled: boolean; clientId: string; fileId?: string; lastSync?: number }
-export type SyncStatus = 'off' | 'idle' | 'syncing' | 'needs-auth' | 'offline' | 'error';
 
 interface SyncApi {
   status: SyncStatus;
@@ -16,7 +16,7 @@ interface SyncApi {
   lastSync?: number;
   clientId: string;
   enabled: boolean;
-  /** Must be called from a click handler. */
+  /** Викликати лише з обробника натискання (відкриває вікно входу Google). */
   connect(clientId: string): void;
   disconnect(): void;
   syncNow(): void;
@@ -32,6 +32,7 @@ function loadCfg(): Config {
 
 const Ctx = createContext<SyncApi | null>(null);
 
+/** Синхронізація даних через Google Drive (прихована папка додатка), злиття за часом змін. */
 export function SyncProvider({ children }: { children: ReactNode }) {
   const { data, applyRemote } = useStore();
   const [cfg, setCfg] = useState<Config>(loadCfg);
@@ -67,7 +68,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         try { remote = await download(clientId, fileId); }
         catch (e) {
           if (!(e instanceof DriveError && e.kind === 'notfound')) throw e;
-          fileId = await findFile(clientId); // cached id went stale (file removed)
+          fileId = await findFile(clientId); // збережений id застарів (файл видалено)
           remote = fileId ? await download(clientId, fileId) : null;
         }
       }
@@ -79,28 +80,19 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       updateCfg({ fileId: fileId ?? undefined, lastSync: Date.now() });
       setStatus('idle');
     } catch (e) {
-      const err = e instanceof DriveError ? e : new DriveError(e instanceof Error ? e.message : 'Помилка синхронізації', 'api');
-      setMessage(err.message);
-      setStatus(err.kind === 'auth' ? 'needs-auth' : err.kind === 'offline' ? 'offline' : 'error');
+      const f = failure(e, 'Помилка синхронізації');
+      setMessage(f.message); setStatus(f.status);
     } finally {
       running.current = false;
       if (queued.current) { queued.current = false; void sync(); }
     }
   }, [applyRemote, updateCfg]);
 
-  // Pull on start, when returning to the tab, after reconnecting, and every 5 minutes while visible.
-  useEffect(() => {
-    if (!cfg.enabled) return;
-    const kick = () => { if (document.visibilityState === 'visible') void sync(); };
-    kick();
-    const iv = setInterval(kick, AUTO_SYNC_MS);
-    document.addEventListener('visibilitychange', kick);
-    window.addEventListener('online', kick);
-    return () => { clearInterval(iv); document.removeEventListener('visibilitychange', kick); window.removeEventListener('online', kick); };
-  }, [cfg.enabled, sync]);
+  // Підтягуємо зміни на старті, при поверненні на вкладку, після відновлення мережі й кожні 5 хв.
+  usePoll(() => void sync(), AUTO_SYNC_MS, cfg.enabled);
 
-  // Browsers only open Google's sign-in popup from a tap: when it is needed, the very next tap anywhere in the app does it
-  // (with the saved account the popup closes by itself), so there is no button to hunt for.
+  // Браузер відкриває вікно входу Google лише після дотику: коли вхід потрібен, його робить наступний дотик будь-де в додатку
+  // (зі збереженим акаунтом вікно закривається саме), тож кнопку шукати не треба.
   useEffect(() => {
     if (!cfg.enabled || status !== 'needs-auth') return;
     const on = () => void sync(true);
@@ -108,7 +100,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     return () => document.removeEventListener('pointerup', on, { capture: true });
   }, [cfg.enabled, status, sync]);
 
-  // Push shortly after local edits.
+  // Невдовзі після локальних змін — вивантажити.
   useEffect(() => {
     if (!cfg.enabled) return;
     const t = setTimeout(() => void sync(), 2500);
@@ -136,6 +128,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }
 
+/** Стан і дії синхронізації Drive (усередині SyncProvider). */
 export function useSync(): SyncApi {
   const v = useContext(Ctx);
   if (!v) throw new Error('useSync outside SyncProvider');
