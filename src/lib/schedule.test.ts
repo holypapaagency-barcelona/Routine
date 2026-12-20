@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Item, Override } from '../types';
 import { occurrencesInRange, okey, ruleHits, sortPicks } from './schedule';
-import { addDays, addMonths, endOfMonth, startOfWeek, weekday } from './date';
+import { addDays, endOfMonth, startOfWeek, weekday } from './date';
 import { listCoverage, overallStreak, streaks, tally } from './stats';
 import { levelOf, pctOf } from './progress';
 import { parseData } from './storage';
-import { buildSeed, ensureDefaultPicks } from '../seed';
+import { ensureDefaultPicks } from '../seed';
+import { buildSeed } from '../testData';
 
 const item = (p: Partial<Item> = {}): Item => ({
   id: 'r', title: 'R', category: 'work', startDate: '2026-03-02', recurrence: { type: 'daily' }, durationMin: 10, remindBefore: null, ...p,
@@ -18,7 +19,6 @@ describe('dates', () => {
     expect(addDays('2026-10-24', 2)).toBe('2026-10-26');
     expect(startOfWeek('2026-03-08')).toBe('2026-03-02');
     expect(endOfMonth('2026-02-10')).toBe('2026-02-28');
-    expect(addMonths('2026-01-31', 1)).toBe('2026-02-01');
   });
 });
 

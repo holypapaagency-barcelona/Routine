@@ -3,7 +3,7 @@ import type { Item, Override } from '../types';
 import { addDays, isTimeStr, parseDate, timeToMin } from './date';
 import { getToken } from './drive';
 import { savedClientId } from './gate';
-import { permission, requestPermission } from './notify';
+import { requestPermission } from './notify';
 import { DEFAULT_PICKS_PREFS, PICKS_KEY, REMIND_LEAD_MIN, reminderId, reminderText, type PicksPrefs } from './reminders';
 import { occurrencesInRange } from './schedule';
 import type { LabInfusion } from '../lab';
@@ -152,4 +152,3 @@ export const fetchTimers = async (): Promise<RemoteTimer[] | undefined> => {
   } catch { return undefined; }
 };
 
-export const pushPermission = () => permission();

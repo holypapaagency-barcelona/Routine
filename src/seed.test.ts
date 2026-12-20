@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildSeed, isDemoId, withoutDemo } from './seed';
+import { isDemoId, withoutDemo } from './seed';
+import { buildSeed } from './testData';
 import type { AppData, Item } from './types';
 
 const own = (id: string): Item => ({ id, title: 'Моя справа', category: 'personal', startDate: '2026-12-01', recurrence: { type: 'daily' }, durationMin: 30, remindBefore: 10 });

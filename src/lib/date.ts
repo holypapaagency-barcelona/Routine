@@ -32,11 +32,6 @@ export const endOfMonth = (s: DateStr): DateStr => {
   d.setMonth(d.getMonth() + 1, 0);
   return toDateStr(d);
 };
-export const addMonths = (s: DateStr, n: number): DateStr => {
-  const d = parseDate(startOfMonth(s));
-  d.setMonth(d.getMonth() + n, 1);
-  return toDateStr(d);
-};
 
 export const range = (from: DateStr, to: DateStr): DateStr[] => {
   const out: DateStr[] = [];

@@ -1,6 +1,5 @@
 import type { AppData, Item, Override, Recurrence, Status } from '../types';
 import { isDateStr, isTimeStr } from './date';
-import { buildSeed } from '../seed';
 
 const KEY = 'routine.v1';
 
@@ -79,7 +78,7 @@ export function parseData(raw: unknown): AppData {
 export function load(): AppData {
   try {
     const txt = localStorage.getItem(KEY);
-    if (txt === null) return buildSeed();
+    if (txt === null) return emptyData();
     return parseData(JSON.parse(txt));
   } catch {
     // Corrupted storage: keep a backup instead of silently destroying it.
@@ -87,7 +86,7 @@ export function load(): AppData {
       const bad = localStorage.getItem(KEY);
       if (bad) localStorage.setItem(`${KEY}.corrupt.${Date.now()}`, bad);
     } catch { /* ignore */ }
-    return buildSeed();
+    return emptyData();
   }
 }
 

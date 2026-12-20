@@ -1,12 +1,11 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import type { AppData, DateStr, Item, Occurrence, Override, Status, TimeStr } from './types';
-import { STORAGE_KEY, emptyData, load, parseData, save } from './lib/storage';
-import { buildSeed, ensureDefaultPicks, withoutDemo } from './seed';
+import { STORAGE_KEY, load, parseData, save } from './lib/storage';
+import { ensureDefaultPicks, withoutDemo } from './seed';
 import { okey } from './lib/schedule';
 import { merge, sameDoc, toDoc, type SyncDoc } from './lib/merge';
 
 type Action =
-  | { t: 'removeDemo'; now: number }
   | { t: 'upsertItem'; item: Item; now: number }
   | { t: 'deleteItem'; id: string; now: number }
   | { t: 'setStatus'; occs: Occurrence[]; status: Status; now: number }
@@ -80,8 +79,6 @@ function reducer(s: AppData, a: Action): AppData {
       setOv(overrides, a.occ.key, a.now, (x) => ({ ...x, ...a.patch }));
       return { ...s, overrides };
     }
-    case 'removeDemo':
-      return withoutDemo(s, a.now);
     case 'reset': {
       const items = a.data.items.map((i) => ({ ...i, updatedAt: a.now }));
       const newIds = new Set(items.map((i) => i.id));
@@ -118,10 +115,6 @@ interface Api {
   resetMove(occs: Occurrence[]): void;
   patch(occ: Occurrence, patch: Pick<Override, 'time' | 'durationMin'>): void;
   importData(raw: unknown): void;
-  clearAll(): void;
-  loadDemo(): void;
-  /** Removes only the demo items (id `seed-N`), keeps everything else. */
-  removeDemo(): void;
   applyRemote(doc: SyncDoc): void;
   setNotifications(on: boolean): void;
 }
@@ -129,7 +122,7 @@ interface Api {
 const Ctx = createContext<Api | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [data, dispatch] = useReducer(reducer, undefined, () => ensureDefaultPicks(load()));
+  const [data, dispatch] = useReducer(reducer, undefined, () => ensureDefaultPicks(withoutDemo(load(), Date.now()))); // демо-справи з попередніх версій прибираємо раз і назавжди (tombstone → зникнуть і на інших пристроях)
   const [persistError, setPersistError] = useState(false);
   const skipNext = useRef(false);
 
@@ -163,9 +156,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     resetMove: (occs) => dispatch({ t: 'resetMove', occs, now: Date.now() }),
     patch: (occ, patch) => dispatch({ t: 'patch', occ, patch, now: Date.now() }),
     importData: (raw) => dispatch({ t: 'reset', data: parseData(raw), now: Date.now() }),
-    clearAll: () => dispatch({ t: 'reset', data: emptyData(), now: Date.now() }),
-    removeDemo: () => dispatch({ t: 'removeDemo', now: Date.now() }),
-    loadDemo: () => dispatch({ t: 'reset', data: buildSeed(), now: Date.now() }),
     applyRemote: (doc) => dispatch({ t: 'remote', doc }),
     setNotifications: (on) => dispatch({ t: 'notifications', on }),
   }), [data, persistError]);
