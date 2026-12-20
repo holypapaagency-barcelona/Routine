@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Item, Occurrence, Override } from '../types';
-import { buckets, byCategory, countable, listCoverage, overallStreak, routineStats, score, streaks, tally, timeSpent, timeTotals } from './stats';
+import { buckets, byCategory, countable, listCoverage, overallStreak, periodRange, periodSpans, routineStats, score, streaks, tally, timeSpent, timeTotals } from './stats';
 
 const item = (p: Partial<Item> = {}): Item => ({ id: 'a', title: 'A', category: 'work', startDate: '2026-01-01', recurrence: { type: 'daily' }, durationMin: 30, remindBefore: null, ...p });
 const occ = (p: Partial<Occurrence> = {}, i: Partial<Item> = {}): Occurrence => ({ key: 'a|2026-01-05', item: item(i), origin: '2026-01-05', date: '2026-01-05', durationMin: 30, status: 'pending', ...p });
@@ -50,16 +50,24 @@ describe('streaks: серії', () => {
 describe('buckets / routineStats / overallStreak', () => {
   const items = [item()];
   const ov: Record<string, Override> = { 'a|2026-01-04': { status: 'done' }, 'a|2026-01-05': { status: 'done', spentSec: 15 * 60 } };
-  it('день: останні N днів, відсоток і хвилини таймера', () => {
-    const b = buckets(items, ov, 'day', '2026-01-05', 2, (f) => f);
-    expect(b.map((x) => [x.from, x.pct, x.spentMin])).toEqual([['2026-01-04', 100, 0], ['2026-01-05', 50, 15]]);
+  it('день — лише сьогодні; тиждень — пн–нд; місяць — 1-ше…останнє число', () => {
+    expect(periodRange('day', '2026-01-07')).toEqual({ from: '2026-01-07', to: '2026-01-07' });
+    expect(periodRange('week', '2026-01-07')).toEqual({ from: '2026-01-05', to: '2026-01-11' });
+    expect(periodRange('month', '2026-02-10')).toEqual({ from: '2026-02-01', to: '2026-02-28' });
   });
-  it('тиждень і місяць: межі проміжків', () => {
-    expect(buckets(items, ov, 'week', '2026-01-07', 2, (f) => f).map((x) => [x.from, x.to])).toEqual([['2025-12-29', '2026-01-04'], ['2026-01-05', '2026-01-11']]);
-    expect(buckets(items, ov, 'month', '2026-01-15', 2, (f) => f).map((x) => [x.from, x.to])).toEqual([['2025-12-01', '2025-12-31'], ['2026-01-01', '2026-01-31']]);
+  it('проміжки графіків: день — 1, тиждень — 7 днів, місяць — тижні, обрізані межами місяця', () => {
+    expect(periodSpans('day', '2026-01-07')).toEqual([{ from: '2026-01-07', to: '2026-01-07' }]);
+    expect(periodSpans('week', '2026-01-07').map((s) => s.from)).toEqual(['2026-01-05', '2026-01-06', '2026-01-07', '2026-01-08', '2026-01-09', '2026-01-10', '2026-01-11']);
+    // січень 2026: чт 1 — нд 4, далі повні тижні, останній 26–31
+    expect(periodSpans('month', '2026-01-15').map((s) => `${s.from.slice(8)}–${s.to.slice(8)}`)).toEqual(['01–04', '05–11', '12–18', '19–25', '26–31']);
+  });
+  it('підсумок по днях тижня: минуле рахується, майбутнє — порожнє (null), а не «провалене»', () => {
+    const b = buckets(items, ov, periodSpans('week', '2026-01-05'), '2026-01-05', (f) => f);
+    expect(b[0]).toMatchObject({ from: '2026-01-05', pct: 50, spentMin: 15 });
+    expect(b.slice(1).every((x) => x.pct === null && x.tally.scheduled === 0)).toBe(true);
   });
   it('рутина: виконання й серія; разові не враховуються', () => {
-    const r = routineStats([...items, item({ id: 'o', recurrence: { type: 'once' } })], ov, '2026-01-05', 2);
+    const r = routineStats([...items, item({ id: 'o', recurrence: { type: 'once' } })], ov, '2026-01-04', '2026-01-05');
     expect(r).toHaveLength(1);
     expect(r[0]).toMatchObject({ current: 0, best: 1 }); // 04 — 100%, а 05 — 15 з 30 хв = 50% < 80% рве серію
   });

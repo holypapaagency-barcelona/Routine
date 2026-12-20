@@ -97,7 +97,7 @@ describe('Routine VdM: сценарії користувача', () => {
     fireEvent.click(screen.getByRole('tab', { name: /Тиждень/ }));
     expect(screen.getAllByText('Вільний день').length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: /Прогрес/ }));
-    expect(await screen.findByText(/Поки немає даних для графіків|Обрані справи/)).toBeTruthy();
+    expect(await screen.findByText(/Сьогодні ще немає справ|Обрані справи/)).toBeTruthy();
     expect(screen.queryByText('Вкладка не відкрилась')).toBeNull();
   });
 });

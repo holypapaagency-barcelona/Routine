@@ -1,5 +1,5 @@
 import type { DateStr, Item, Occurrence, Override } from '../types';
-import { addDays, endOfMonth, endOfWeek, range, startOfWeek, toDateStr } from './date';
+import { addDays, endOfMonth, endOfWeek, range, startOfMonth, startOfWeek } from './date';
 import { occurrencesInRange } from './schedule';
 
 /** Вага статусу «частково» без таймера. */
@@ -78,32 +78,41 @@ export interface Bucket {
 
 export type Period = 'day' | 'week' | 'month';
 
-/** Останні `count` проміжків до `today` з підсумком і часом за таймером. */
+/** Календарний період, що містить `today`: день — сьогодні, тиждень — пн–нд, місяць — з 1-го до останнього числа. */
+export function periodRange(period: Period, today: DateStr): { from: DateStr; to: DateStr } {
+  if (period === 'day') return { from: today, to: today };
+  if (period === 'week') return { from: startOfWeek(today), to: endOfWeek(today) };
+  return { from: startOfMonth(today), to: endOfMonth(today) };
+}
+
+/**
+ * Проміжки для графіків усередині періоду: день — один (сьогодні), тиждень — 7 днів,
+ * місяць — тижні (пн–нд), обрізані межами місяця.
+ */
+export function periodSpans(period: Period, today: DateStr): { from: DateStr; to: DateStr }[] {
+  const { from, to } = periodRange(period, today);
+  if (period === 'day') return [{ from, to }];
+  if (period === 'week') return range(from, to).map((d) => ({ from: d, to: d }));
+  const spans: { from: DateStr; to: DateStr }[] = [];
+  for (let s = from; s <= to; s = addDays(endOfWeek(s), 1)) spans.push({ from: s, to: endOfWeek(s) < to ? endOfWeek(s) : to });
+  return spans;
+}
+
+/** Підсумок і час за таймером для кожного проміжку; майбутнє не рахується (pct = null, поки справ немає). */
 export function buckets(
   items: Item[],
   overrides: Record<string, Override>,
-  period: Period,
+  spans: { from: DateStr; to: DateStr }[],
   today: DateStr,
-  count: number,
   labeler: (from: DateStr, to: DateStr) => string,
 ): Bucket[] {
-  const spans: { from: DateStr; to: DateStr }[] = [];
-  for (let i = count - 1; i >= 0; i--) {
-    if (period === 'day') {
-      const d = addDays(today, -i);
-      spans.push({ from: d, to: d });
-    } else if (period === 'week') {
-      const s = startOfWeek(addDays(today, -7 * i));
-      spans.push({ from: s, to: endOfWeek(s) });
-    } else {
-      const s = toDateStr(new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1 - i, 1, 12)); // 1-ше число місяця i тому
-      spans.push({ from: s, to: endOfMonth(s) });
-    }
-  }
+  if (!spans.length) return [];
   const { occurrences } = occurrencesInRange(items, overrides, spans[0]!.from, spans[spans.length - 1]!.to);
+  const counted = countable(occurrences, today);
   return spans.map(({ from, to }) => {
-    const t = tally(countable(occurrences.filter((o) => o.date >= from && o.date <= to), today));
-    const spentMin = Math.round(occurrences.filter((o) => o.date >= from && o.date <= to && o.date <= today).reduce((s, o) => s + (o.spentSec ?? 0), 0) / 60);
+    const inSpan = counted.filter((o) => o.date >= from && o.date <= to);
+    const t = tally(inSpan);
+    const spentMin = Math.round(inSpan.reduce((s, o) => s + (o.spentSec ?? 0), 0) / 60);
     return { label: labeler(from, to), from, to, tally: t, pct: t.effort === null ? null : Math.round(t.effort * 100), spentMin };
   });
 }
@@ -150,14 +159,13 @@ export function listCoverage(items: Item[], overrides: Record<string, Override>,
   return { pct: slots ? done / slots : null, chosen: occurrences.length, slots };
 }
 
-/** Виконання й серія кожної повторюваної справи за останні `days` днів. */
+/** Виконання й серія кожної повторюваної справи за період [from, today]. */
 export function routineStats(
   items: Item[],
   overrides: Record<string, Override>,
+  from: DateStr,
   today: DateStr,
-  days: number,
 ) {
-  const from = addDays(today, -(days - 1));
   const { occurrences } = occurrencesInRange(items, overrides, from, today);
   return items
     .filter((i) => !i.archived && i.recurrence.type !== 'once')

@@ -1,19 +1,24 @@
 import { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { categoryOf } from '../types';
-import { WEEKDAYS_SHORT, fmtDay, today, weekday } from '../lib/date';
+import { WEEKDAYS_SHORT, fmtDay, fmtRange, today, weekday } from '../lib/date';
+import type { DateStr } from '../types';
 import { occurrencesInRange } from '../lib/schedule';
-import { buckets, byCategory, countable, listCoverage, overallStreak, routineStats, tally, timeSpent, type Period } from '../lib/stats';
+import { buckets, byCategory, countable, listCoverage, overallStreak, periodRange, periodSpans, routineStats, score, tally, timeSpent, type Period } from '../lib/stats';
 import { useStore } from '../store';
 import { LEVEL_LABEL, LEVEL_TEXT, levelOf, pctOf } from '../lib/progress';
 import { Empty, SubTabs, cx } from './ui';
 import { fmtSpent } from '../lib/timer';
 
-const PERIODS: { id: Period; label: string; count: number; days: number }[] = [
-  { id: 'day', label: 'День', count: 14, days: 14 },
-  { id: 'week', label: 'Тиждень', count: 8, days: 56 },
-  { id: 'month', label: 'Місяць', count: 6, days: 180 },
-];
+const PERIODS: { id: Period; label: string }[] = [{ id: 'day', label: 'День' }, { id: 'week', label: 'Тиждень' }, { id: 'month', label: 'Місяць' }];
+const MONTHS = ['Січень', 'Лютий', 'Березень', 'Квітень', 'Травень', 'Червень', 'Липень', 'Серпень', 'Вересень', 'Жовтень', 'Листопад', 'Грудень'];
+
+/** Підписи для кожного періоду: заголовок періоду, назви графіків і підпис стовпчика. */
+const VIEW: Record<Period, { title: (from: DateStr, to: DateStr) => string; trend: string; closed: string; tick: (from: DateStr, to: DateStr) => string }> = {
+  day: { title: (f) => `Сьогодні, ${fmtDay(f)}`, trend: 'Виконання справ сьогодні, %', closed: '', tick: () => '' },
+  week: { title: (f, t) => `Тиждень: ${fmtRange(f, t)}`, trend: 'Виконання по днях тижня, %', closed: 'Справи по днях тижня', tick: (f) => `${WEEKDAYS_SHORT[weekday(f)]} ${Number(f.slice(8))}` },
+  month: { title: (f) => `${MONTHS[Number(f.slice(5, 7)) - 1]} ${f.slice(0, 4)}`, trend: 'Виконання по тижнях місяця, %', closed: 'Справи по тижнях місяця', tick: (f, t) => `${Number(f.slice(8))}–${Number(t.slice(8))}` },
+};
 
 const Card = ({ title, children }: { title: string; children: React.ReactNode }) => (
   <section className="rounded-2xl bg-surface p-4 shadow-sm"><h3 className="mb-3 text-sm font-semibold text-slate-600">{title}</h3>{children}</section>
@@ -23,30 +28,32 @@ const Card = ({ title, children }: { title: string; children: React.ReactNode })
 export function StatsView() {
   const { data } = useStore();
   const [period, setPeriod] = useState<Period>('day');
-  const cfg = PERIODS.find((p) => p.id === period)!;
   const td = today();
+  const view = VIEW[period];
+  const { from, to } = periodRange(period, td);
 
-  const series = useMemo(() => buckets(data.items, data.overrides, period, td, cfg.count, (from, to) => (period === 'day' ? fmtDay(from).replace(/ \S+$/, '') + ' ' + (WEEKDAYS_SHORT[weekday(from)] ?? '') : period === 'week' ? fmtDay(from) : to.slice(0, 7))), [data, period, cfg.count, td]);
-  const routines = useMemo(() => routineStats(data.items, data.overrides, td, cfg.days), [data, cfg.days, td]);
+  // Усе на сторінці — лише за поточний календарний період (до сьогодні включно; майбутнє не рахується).
+  const series = useMemo(() => buckets(data.items, data.overrides, periodSpans(period, td), td, view.tick), [data, period, td, view]);
+  const routines = useMemo(() => routineStats(data.items, data.overrides, from, td), [data, from, td]);
   const streak = useMemo(() => overallStreak(data.items, data.overrides, td), [data, td]);
-  const range = useMemo(() => {
-    const from = series[0]?.from ?? td;
-    const { occurrences } = occurrencesInRange(data.items, data.overrides, from, td);
-    return countable(occurrences, td);
-  }, [data, series, td]);
+  const range = useMemo(() => countable(occurrencesInRange(data.items, data.overrides, from, td).occurrences, td), [data, from, td]);
   const total = tally(range);
-  const coverage = useMemo(() => listCoverage(data.items, data.overrides, series[0]?.from ?? td, td), [data, series, td]);
+  const coverage = useMemo(() => listCoverage(data.items, data.overrides, from, td), [data, from, td]);
   const cats = byCategory(range).filter((c) => c.tally.scheduled > 0).map((c) => ({ name: categoryOf(c.category).label, color: categoryOf(c.category).color, pct: pctOf(c.tally.effort ?? 0), n: c.tally.scheduled }));
   const spent = timeSpent(range);
   const maxCat = Math.max(1, ...spent.categories.map((c) => c.min));
   const hasData = total.scheduled > 0;
-  const trendData = series.map((b) => ({ name: b.label, pct: b.pct, done: b.tally.done, total: b.tally.scheduled, spent: b.spentMin }));
+  // День — по справах сьогодні; тиждень — по днях; місяць — по тижнях.
+  const trendData = period === 'day'
+    ? range.filter((o) => o.item.category !== 'birthday').map((o) => ({ name: o.item.title, pct: Math.round(score(o) * 100), done: o.status === 'done' ? 1 : 0, total: 1, spent: Math.round((o.spentSec ?? 0) / 60) }))
+    : series.map((b) => ({ name: b.label, pct: b.pct, done: b.tally.done, total: b.tally.scheduled, spent: b.spentMin }));
 
   return (
     <div className="mx-auto grid max-w-6xl items-start gap-4 lg:grid-cols-2">
       <SubTabs label="Період" value={period} onChange={setPeriod} className="mb-0 lg:col-span-2" tabs={PERIODS} />
+      <h2 className="text-center text-lg font-semibold lg:col-span-2">{view.title(from, to)}</h2>
 
-      {!hasData ? <div className="lg:col-span-2"><Empty title="Поки немає даних для графіків" hint="Додайте рутини та відмічайте виконання — динаміка зʼявиться тут." /></div> : (
+      {!hasData ? <div className="lg:col-span-2"><Empty title={period === 'day' ? 'Сьогодні ще немає справ' : 'За цей період ще немає справ'} hint="Оберіть рутини чи додайте справи й відмічайте виконання — прогрес зʼявиться тут." /></div> : (
         <>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:col-span-2">
             {[
@@ -60,7 +67,7 @@ export function StatsView() {
           </div>
           <p className="-mt-2 text-xs text-slate-400 lg:col-span-2"><b>Обрані справи</b> = витрачений час / запланований (1 хв із 30 = 3%; понад 100% — перевиконання); <b>увесь список</b> = скільки з усіх рутин списку ви реально виконали (необрані дають 0, кожна справа до 100%); без таймера «виконано» = 100%, «частково» = 50%. Серія — підряд дні з виконанням ≥ 80% (кожна справа до 100%; дні без справ не рахуються).</p>
 
-          <Card title="Динаміка виконання, %">
+          <Card title={view.trend}>
             <div className="h-56">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={trendData} margin={{ left: -20, right: 8, top: 4 }}>
@@ -74,7 +81,7 @@ export function StatsView() {
             </div>
           </Card>
 
-          <Card title="Закриті справи за період">
+          {period !== 'day' && <Card title={view.closed}>
             <div className="h-48">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={trendData} margin={{ left: -20, right: 8, top: 4 }}>
@@ -87,7 +94,7 @@ export function StatsView() {
                 </BarChart>
               </ResponsiveContainer>
             </div>
-          </Card>
+          </Card>}
 
           <div className="lg:col-span-2"><Card title={`Час із таймера: ${fmtSpent(spent.totalMin * 60)}`}>
             {spent.totalMin === 0 ? <p className="text-sm text-slate-500">Натисніть «Почати» у нагадуванні — витрачений час зʼявиться тут.</p> : (

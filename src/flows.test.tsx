@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { App } from './App';
 import { CalendarProvider } from './calendar';
 import { LabProvider } from './lab';
-import { addDays, minToTime, nowTime, timeToMin, today } from './lib/date';
+import { addDays, minToTime, nowTime, startOfWeek, timeToMin, today } from './lib/date';
 import { StoreProvider } from './store';
 import { SyncProvider } from './sync';
 import { TrelloProvider } from './trello';
@@ -80,5 +80,25 @@ describe('сценарії: «Ще»', () => {
     expect(await screen.findByText('Дані імпортовано.')).toBeTruthy();
     await waitFor(() => expect(stored().items.map((i: { id: string }) => i.id)).toContain('n'));
     expect(stored().deleted.t).toBeTypeOf('number');
+  });
+});
+
+describe('сценарії: «Прогрес» за календарними періодами', () => {
+  it('День — лише сьогодні; Тиждень і Місяць — поточні календарні тиждень і місяць', async () => {
+    const yesterday = addDays(td, -1);
+    // Учора виконано на 100%, сьогодні — не виконано: «День» має показати 0%, а не середнє за кілька днів.
+    seed([task({ startDate: yesterday, time: '00:01', remindBefore: null })], { [`t|${yesterday}`]: { status: 'done' } });
+    renderApp();
+    fireEvent.click(screen.getByRole('button', { name: /Прогрес/ }));
+    expect(await screen.findByText(/^Сьогодні, /)).toBeTruthy();
+    const tile = () => screen.getByText(/^Обрані справи · /).previousSibling!.textContent;
+    expect(tile()).toBe('0%');
+    fireEvent.click(screen.getByRole('tab', { name: 'Тиждень' }));
+    expect(screen.getByText(/^Тиждень: /)).toBeTruthy();
+    const sameWeek = startOfWeek(yesterday) === startOfWeek(td);
+    expect(tile()).toBe(sameWeek ? '50%' : '0%'); // учора в цьому тижні — рахується
+    fireEvent.click(screen.getByRole('tab', { name: 'Місяць' }));
+    expect(screen.getByText(new RegExp(` ${td.slice(0, 4)}$`))).toBeTruthy();
+    expect(tile()).toBe(yesterday.slice(0, 7) === td.slice(0, 7) ? '50%' : '0%');
   });
 });
