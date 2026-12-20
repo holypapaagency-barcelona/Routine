@@ -9,6 +9,8 @@ npm run dev            # http://localhost:5173 (+ адреса в мережі)
 npm test               # Vitest: логіка (розклад, прогрес, нагадування, таймер, календар, Trello, злиття, сховище),
                        # стан і сценарії користувача в happy-dom (src/App.test.tsx), HTTP і cron Worker (push-worker/src/index.test.ts)
 npm run coverage       # те саме + звіт покриття; тести не читають .env.local і не ходять у мережу (vitest.config.ts)
+                       # мережа підробляється в src/test/http.ts (mockHttp — відповіді Google/Trello/Worker, mockGoogle — вхід Google)
+                       # деплой (GitHub Actions) запускає npm test перед збіркою: червоні тести не потрапляють у прод
 npm run typecheck      # tsc -b
 npm run build          # перевірка типів + збірка (BASE=/Routine/ для GitHub Pages)
 ```
