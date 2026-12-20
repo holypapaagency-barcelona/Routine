@@ -8,7 +8,6 @@ import { useSync } from '../sync';
 import { useCalendar } from '../calendar';
 import { authorizeUrl } from '../lib/trello';
 import { useTrello } from '../trello';
-import { isDemoId } from '../seed';
 import { fetchWindow, saveWindow, disablePush, enablePush, fetchPicksPrefs, loadPicksPrefs, pushConfigured, pushEnabled, pushSupported, savePicksPrefs, sendTestPush } from '../lib/push';
 import { isTimeStr } from '../lib/date';
 import { loadWindow, validWindow, type NotifyWindow } from '../lib/quiet';
@@ -94,8 +93,8 @@ function WindowSection() {
     saveWindow(next).catch((e) => setMsg(e instanceof Error ? `Збережено лише тут: ${e.message}` : 'Збережено лише тут'));
   };
   return (
-    <section className="rounded-2xl bg-surface p-4 shadow-sm">
-      <h3 className="mb-1 font-semibold">🌙 Коридор сповіщень</h3>
+    <div>
+      <h4 className="mb-1 text-sm font-semibold">🌙 Коридор сповіщень</h4>
       <p className="mb-3 text-sm text-slate-500">Сповіщення приходять лише з початку до кінця коридору; поза ним — тихий режим: жодних push, системних сповіщень і звуків. Пропущене вночі зранку не повторюється. Налаштування спільні для всіх пристроїв.</p>
       <div className="flex items-center justify-between gap-3">
         <label className="flex flex-1 flex-col gap-1 text-sm">Початок
@@ -106,6 +105,31 @@ function WindowSection() {
         </label>
       </div>
       {msg && <p className="mt-2 text-sm text-amber-700">{msg}</p>}
+    </div>
+  );
+}
+
+/** Один блок «Сповіщення»: push, коридор і показ нагадувань у додатку. */
+function NotificationsSection() {
+  const { data, setNotifications } = useStore();
+  const [perm, setPerm] = useState<Perm>(permission());
+  return (
+    <section className="flex flex-col gap-5 rounded-2xl bg-surface p-4 shadow-sm">
+      <h3 className="font-semibold">🔔 Сповіщення</h3>
+      <PushSection />
+      <hr className="border-slate-200" />
+      <WindowSection />
+      <hr className="border-slate-200" />
+      <div>
+        <h4 className="mb-2 text-sm font-semibold">Нагадування в додатку</h4>
+        <label className="mb-2 flex items-center justify-between gap-3">
+          <span className="text-sm">Показувати нагадування</span>
+          <input type="checkbox" className="size-5 accent-indigo-600" checked={data.settings.notificationsEnabled} onChange={(e) => setNotifications(e.target.checked)} />
+        </label>
+        <p className="mb-3 text-sm text-slate-500">{PERM_TEXT[perm]}</p>
+        {perm === 'default' && <Btn variant="soft" onClick={async () => setPerm(await requestPermission())}>Дозволити системні сповіщення</Btn>}
+        <p className="mt-2 text-xs text-slate-400">Усередині додатка нагадування показуються самі; коли він закритий, їх надсилає push.</p>
+      </div>
     </section>
   );
 }
@@ -120,8 +144,8 @@ function PushSection() {
     setOn(pushEnabled()); setBusy(false);
   };
   return (
-    <section className="rounded-2xl bg-surface p-4 shadow-sm">
-      <h3 className="mb-1 font-semibold">Сповіщення Routine VdM (push)</h3>
+    <div>
+      <h4 className="mb-1 text-sm font-semibold">Push (коли додаток закритий)</h4>
       <p className="mb-3 text-sm text-slate-500">Усі нагадування (за 5 хв до початку) і сигнали таймера приходять від Routine VdM на кожен ввімкнений пристрій, навіть коли додаток закритий; Apple Watch дублює їх з iPhone. Календар Google при цьому мовчить.</p>
       {!pushConfigured ? <p className="text-sm text-amber-700">Не налаштовано: збірка без адреси сервера push (VITE_PUSH_URL), див. README.</p>
         : !pushSupported() ? <p className="text-sm text-amber-700">Тут push недоступний. На iPhone спершу додайте додаток «На екран Додому» (iOS 16.4+) і відкрийте його з іконки.</p>
@@ -139,7 +163,7 @@ function PushSection() {
           </>
         )}
       {msg && <p className={`mt-2 text-sm ${msg.ok ? 'text-emerald-700' : 'text-rose-600'}`}>{msg.text}</p>}
-    </section>
+    </div>
   );
 }
 
@@ -251,11 +275,8 @@ function ThemeSection() {
 }
 
 export function SettingsView() {
-  const { data, importData, clearAll, loadDemo, removeDemo, setNotifications, persistError } = useStore();
-  const [perm, setPerm] = useState<Perm>(permission());
+  const { data, importData, persistError } = useStore();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [confirm, setConfirm] = useState<'clear' | 'demo' | 'rmdemo' | null>(null);
-  const demoCount = data.items.filter((i) => isDemoId(i.id)).length;
   const file = useRef<HTMLInputElement>(null);
 
   const download = () => {
@@ -282,22 +303,10 @@ export function SettingsView() {
       {persistError && <div className="rounded-2xl bg-rose-50 p-3 text-sm text-rose-700">Не вдалося зберегти дані у браузері (сховище заповнене або вимкнене). Зробіть експорт у JSON.</div>}
       <ThemeSection />
       <SyncSection />
-      <PushSection />
-      <WindowSection />
+      <NotificationsSection />
       <PicksReminderSection />
       <CalendarSection />
       <TrelloSection />
-      <section className="rounded-2xl bg-surface p-4 shadow-sm">
-        <h3 className="mb-2 font-semibold">Нагадування</h3>
-        <label className="mb-2 flex items-center justify-between gap-3">
-          <span className="text-sm">Показувати нагадування</span>
-          <input type="checkbox" className="size-5 accent-indigo-600" checked={data.settings.notificationsEnabled} onChange={(e) => setNotifications(e.target.checked)} />
-        </label>
-        <p className="mb-3 text-sm text-slate-500">{PERM_TEXT[perm]}</p>
-        {perm === 'default' && <Btn variant="soft" onClick={async () => setPerm(await requestPermission())}>Дозволити системні сповіщення</Btn>}
-        <p className="mt-2 text-xs text-slate-400">Усередині додатка нагадування показуються самі; коли він закритий, їх надсилає push (блок вище).</p>
-      </section>
-
       <section className="rounded-2xl bg-surface p-4 shadow-sm">
         <h3 className="mb-2 font-semibold">Дані</h3>
         <p className="mb-3 text-sm text-slate-500">Копія зберігається локально в цьому браузері й працює офлайн. Резервна копія — експорт/імпорт JSON.</p>
@@ -308,15 +317,6 @@ export function SettingsView() {
         </div>
         {msg && <p className={`mt-2 text-sm ${msg.ok ? 'text-emerald-600' : 'text-rose-600'}`}>{msg.text}</p>}
         <p className="mt-2 text-xs text-slate-400">Імпорт замінює всі поточні дані (і на синхронізованих пристроях теж).</p>
-      </section>
-
-      <section className="rounded-2xl bg-surface p-4 shadow-sm">
-        <h3 className="mb-2 font-semibold">Стартові дані</h3>
-        <div className="flex flex-wrap gap-2">
-          {confirm === 'demo' ? <Btn variant="danger" onClick={() => { loadDemo(); setConfirm(null); }}>Так, замінити демо-даними</Btn> : <Btn variant="ghost" onClick={() => setConfirm('demo')}>Завантажити демо</Btn>}
-          {demoCount > 0 && (confirm === 'rmdemo' ? <Btn variant="danger" onClick={() => { removeDemo(); setConfirm(null); }}>Так, прибрати {demoCount} демо-справ</Btn> : <Btn variant="ghost" onClick={() => setConfirm('rmdemo')}>Прибрати лише демо ({demoCount})</Btn>)}
-          {confirm === 'clear' ? <Btn variant="danger" onClick={() => { clearAll(); setConfirm(null); }}>Так, видалити все</Btn> : <Btn variant="danger" onClick={() => setConfirm('clear')}>Очистити все</Btn>}
-        </div>
       </section>
       <p className="text-center text-xs text-slate-400">{data.items.length} справ · v1</p>
     </div>
