@@ -1,5 +1,5 @@
 import { buildPushPayload, type PushSubscription } from '@block65/webcrypto-web-push';
-import { DEFAULT_TZ, DEFAULT_WINDOW, validWindow, isQuiet, dueEntries, validPrefs, wantsMessage, labMessages, pruneSent, sha256Hex, removeTimer, timersTick, toMessage, upsertTimer, validEntries, validInfusions, validLab, type Entry, type LabInfusion, type LabItem, type Message, type TimerState } from './core';
+import { DEFAULT_TZ, DEFAULT_WINDOW, validLead, validWindow, isQuiet, dueEntries, validPrefs, wantsMessage, labMessages, pruneSent, sha256Hex, removeTimer, timersTick, toMessage, upsertTimer, validEntries, validInfusions, validLab, type Entry, type LabInfusion, type LabItem, type Message, type TimerState } from './core';
 
 /** Збережена підписка + тип пристрою. */
 type Sub = PushSubscription & { device?: string; tz?: string };
@@ -125,6 +125,13 @@ export default {
       const tz = typeof body?.tz === 'string' && body.tz.length < 64 ? body.tz : undefined;
       await put(env, 'subs', [...subs, { ...s, device, ...(tz ? { tz } : {}) }]);
       return json(env, req, { ok: true, devices: subs.length + 1 });
+    }
+    if (pathname === '/lead' && req.method === 'GET') return json(env, req, { lead: await get<number | null>(env, 'lead', null) });
+    if (pathname === '/lead' && req.method === 'PUT') {
+      const lead = validLead(body);
+      if (lead === null) return json(env, req, { error: 'bad lead' }, 400);
+      await put(env, 'lead', lead);
+      return json(env, req, { ok: true });
     }
     if (pathname === '/window' && req.method === 'GET') return json(env, req, await get(env, 'window', DEFAULT_WINDOW));
     if (pathname === '/window' && req.method === 'PUT') {

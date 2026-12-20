@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Item } from '../types';
 import { buildPushSchedule } from './push';
-import { ALARM_EVERY_MS, MAX_TIMERS, dueEntries, pruneSent, removeTimer, timerAlarm, timersTick, upsertTimer, validEntries } from '../../push-worker/src/core';
+import { ALARM_EVERY_MS, MAX_TIMERS, validLead as workerLead, dueEntries, pruneSent, removeTimer, timerAlarm, timersTick, upsertTimer, validEntries } from '../../push-worker/src/core';
 
 const item = (over: Partial<Item> = {}): Item => ({ id: 'a', title: 'Зарядка', category: 'health', startDate: '2026-01-01', recurrence: { type: 'daily' }, time: '10:00', durationMin: 20, remindBefore: 10, ...over });
 const at = (d: string, h: number, m: number) => new Date(`${d}T00:00:00`).setHours(h, m, 0, 0);
@@ -146,5 +146,20 @@ describe('кілька таймерів одночасно', () => {
     expect(r.messages.map((m) => m.tag)).toEqual(['timer-alarm:a']);
     expect(r.updates.a?.n).toBe(1);
     expect(Object.keys(r.updates)).toEqual(['a']);
+  });
+});
+
+describe('«Нагадати за» у розкладі push', () => {
+  const now = at('2026-01-01', 8, 0);
+  it('розклад зсувається на власне значення', () => {
+    expect(buildPushSchedule([item()], {}, '2026-01-01', 0, now, undefined, 15).map((e) => e.at)).toEqual([at('2026-01-01', 9, 45)]);
+    expect(buildPushSchedule([item()], {}, '2026-01-01', 0, now, undefined, 0).map((e) => e.at)).toEqual([at('2026-01-01', 10, 0)]);
+  });
+  it('Worker перевіряє значення', () => {
+    expect(workerLead({ lead: 30 })).toBe(30);
+    expect(workerLead({ lead: 0 })).toBe(0);
+    expect(workerLead({ lead: 1441 })).toBeNull();
+    expect(workerLead({ lead: '5' })).toBeNull();
+    expect(workerLead(null)).toBeNull();
   });
 });

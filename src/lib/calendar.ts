@@ -4,7 +4,7 @@ import { addDays, minToTime, nowTime, parseDate, timeToMin, toDateStr } from './
 import { DriveError, gapi } from './drive';
 import { sha256Hex } from './gate';
 import { pushConfigured } from './push';
-import { REMIND_LEAD_MIN } from './reminders';
+import { loadLead } from './reminders';
 import { pool } from './pool';
 import { occurrencesInRange } from './schedule';
 
@@ -62,7 +62,7 @@ async function buildDesired(items: Item[], overrides: Record<string, Override>, 
       end: timed ? dt(o.date, timeToMin(o.time!) + Math.max(o.durationMin, 15), tz) : { date: addDays(o.date, 1) },
       colorId: COLOR[o.item.category],
       // З push усі сповіщення шле Routine VdM, тож календар мовчить.
-      reminders: { useDefault: false as const, overrides: !pushConfigured && timed && o.item.remindBefore !== null ? [{ method: 'popup' as const, minutes: REMIND_LEAD_MIN }] : [] },
+      reminders: { useDefault: false as const, overrides: !pushConfigured && timed && o.item.remindBefore !== null ? [{ method: 'popup' as const, minutes: loadLead() }] : [] },
     };
     const sig = (await sha256Hex(JSON.stringify(base))).slice(0, 16);
     // Дні народження додаток із календаря не видаляє (позначка keep).

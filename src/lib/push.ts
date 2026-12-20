@@ -4,7 +4,7 @@ import { addDays, isTimeStr, parseDate, timeToMin } from './date';
 import { getToken } from './drive';
 import { savedClientId } from './gate';
 import { requestPermission } from './notify';
-import { DEFAULT_PICKS_PREFS, PICKS_KEY, REMIND_LEAD_MIN, reminderId, reminderText, type PicksPrefs } from './reminders';
+import { DEFAULT_PICKS_PREFS, PICKS_KEY, REMIND_LEAD_MIN, reminderId, reminderText, storeLead, validLead, type PicksPrefs } from './reminders';
 import { occurrencesInRange } from './schedule';
 import type { LabInfusion } from '../lab';
 
@@ -24,7 +24,7 @@ export const pushSupported = () => typeof window !== 'undefined' && 'serviceWork
 export const pushEnabled = () => pushConfigured && localStorage.getItem(ON_KEY) === '1';
 
 /** Чиста функція: нагадування на найближчі дні — по одному на кожну невиконану справу з часом (`remindBefore: null` — без нього). */
-export function buildPushSchedule(items: Item[], overrides: Record<string, Override>, from: string, days: number, nowMs: number, picks: PicksPrefs = DEFAULT_PICKS_PREFS): PushEntry[] {
+export function buildPushSchedule(items: Item[], overrides: Record<string, Override>, from: string, days: number, nowMs: number, picks: PicksPrefs = DEFAULT_PICKS_PREFS, lead = REMIND_LEAD_MIN): PushEntry[] {
   const { occurrences } = occurrencesInRange(items, overrides, from, addDays(from, days));
   const out: PushEntry[] = [];
   for (const o of occurrences) {
@@ -32,7 +32,7 @@ export function buildPushSchedule(items: Item[], overrides: Record<string, Overr
     const start = parseDate(o.date);
     const min = timeToMin(o.time);
     start.setHours(Math.floor(min / 60), min % 60, 0, 0);
-    const at = start.getTime() - REMIND_LEAD_MIN * 60_000;
+    const at = start.getTime() - lead * 60_000;
     if (at < nowMs - 10 * 60_000) continue;
     const id = reminderId(o);
     out.push({ id, at, ...reminderText(o), key: o.key, tag: id });
@@ -143,6 +143,22 @@ export const fetchWindow = async (): Promise<NotifyWindow | null> => {
 };
 
 /** Тестовий push на всі пристрої (приходить навіть у тихий режим). */
+/** «Нагадати за»: зберігає тут і у Worker (спільне для всіх пристроїв). */
+export async function saveLead(n: number): Promise<void> {
+  storeLead(n);
+  if (remoteTimerOn()) await call('PUT', '/lead', { lead: n });
+}
+/** «Нагадати за» з Worker (могли змінити на іншому пристрої); null — немає чи офлайн. */
+export const fetchLead = async (): Promise<number | null> => {
+  if (!remoteTimerOn()) return null;
+  try {
+    const r = (await (await call('GET', '/lead')).json()) as { lead?: unknown } | null;
+    if (!validLead(r?.lead)) return null;
+    storeLead(r.lead);
+    return r.lead;
+  } catch { return null; }
+};
+
 export const sendTestPush = () => call('POST', '/test', {}).then(() => undefined);
 
 /** Спільний таймер між пристроями (макбук ↔ телефон-пульт) працює, поки є адреса Worker і вхід у Google. */

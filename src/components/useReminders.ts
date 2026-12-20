@@ -3,7 +3,7 @@ import type { Occurrence } from '../types';
 import { addDays, fmtDay, nowTime, timeToMin, today } from '../lib/date';
 import { NOTICE_EVENT, type Notice } from '../lib/notice';
 import { systemNotify } from '../lib/notify';
-import { dueReminders, overdueId, overdueTasks, reminderId, reminderText } from '../lib/reminders';
+import { dueReminders, loadLead, overdueId, overdueTasks, reminderId, reminderText } from '../lib/reminders';
 import { occurrencesInRange, occurrencesOn } from '../lib/schedule';
 import { useStore } from '../store';
 
@@ -49,7 +49,7 @@ export function useReminders() {
       const day = today();
       if (day !== firedDay.current) { fired.current = new Set(); firedDay.current = day; } // новий день — нові нагадування
       const nowMin = timeToMin(nowTime());
-      const due = dueReminders(occurrencesOn(d.items, d.overrides, day).occurrences, nowMin, fired.current);
+      const due = dueReminders(occurrencesOn(d.items, d.overrides, day).occurrences, nowMin, fired.current, loadLead());
       const past = occurrencesInRange(d.items, d.overrides, addDays(day, -30), day).occurrences;
       const overdue = overdueTasks(past, day, nowMin, fired.current);
       if (!due.length && !overdue.length) return;

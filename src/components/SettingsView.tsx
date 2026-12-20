@@ -8,9 +8,9 @@ import { useSync } from '../sync';
 import { useCalendar } from '../calendar';
 import { authorizeUrl } from '../lib/trello';
 import { useTrello } from '../trello';
-import { fetchWindow, saveWindow, disablePush, enablePush, fetchPicksPrefs, loadPicksPrefs, pushConfigured, pushEnabled, pushSupported, savePicksPrefs, sendTestPush } from '../lib/push';
+import { fetchLead, saveLead, fetchWindow, saveWindow, disablePush, enablePush, fetchPicksPrefs, loadPicksPrefs, pushConfigured, pushEnabled, pushSupported, savePicksPrefs, sendTestPush } from '../lib/push';
 import { loadWindow, validWindow, type NotifyWindow } from '../lib/quiet';
-import type { PicksPrefs } from '../lib/reminders';
+import { MAX_LEAD_MIN, loadLead, validLead, type PicksPrefs } from '../lib/reminders';
 import { Btn } from './ui';
 
 const PERM_TEXT: Record<Perm, string> = {
@@ -108,7 +108,34 @@ function WindowSection() {
   );
 }
 
-/** Один блок «Сповіщення»: push, коридор і показ нагадувань у додатку. */
+/** «Нагадати за … хв» до початку справи: спільне для всіх пристроїв, діє в додатку й у push. */
+function LeadSection() {
+  const [text, setText] = useState(String(loadLead()));
+  const [msg, setMsg] = useState<string>();
+  useEffect(() => { void fetchLead().then((n) => n !== null && setText(String(n))); }, []);
+  const change = (v: string) => {
+    setText(v);
+    const n = Number(v);
+    if (v === '' || !validLead(n)) { setMsg(`Ціле число 0–${MAX_LEAD_MIN}.`); return; }
+    setMsg(undefined);
+    saveLead(n).catch((e) => setMsg(e instanceof Error ? `Збережено лише тут: ${e.message}` : 'Збережено лише тут'));
+  };
+  return (
+    <div>
+      <label className="flex items-center justify-between gap-3">
+        <span className="text-sm font-semibold">⏰ Нагадати за</span>
+        <span className="flex items-center gap-2 text-sm">
+          <input type="number" inputMode="numeric" min={0} max={MAX_LEAD_MIN} value={text} onChange={(e) => change(e.target.value)} className="h-11 w-20 rounded-xl border border-slate-200 bg-surface px-3 text-right" aria-label="За скільки хвилин нагадувати" />
+          хв
+        </span>
+      </label>
+      <p className="mt-1 text-xs text-slate-500">До початку справи; 0 — у момент початку.</p>
+      {msg && <p className="mt-1 text-sm text-amber-700">{msg}</p>}
+    </div>
+  );
+}
+
+/** Один блок «Сповіщення»: push, «нагадати за», коридор і показ нагадувань у додатку. */
 function NotificationsSection() {
   const { data, setNotifications } = useStore();
   const [perm, setPerm] = useState<Perm>(permission());
@@ -116,6 +143,8 @@ function NotificationsSection() {
     <section className="flex flex-col gap-5 rounded-2xl bg-surface p-4 shadow-sm">
       <h3 className="font-semibold">🔔 Сповіщення</h3>
       <PushSection />
+      <hr className="border-slate-200" />
+      <LeadSection />
       <hr className="border-slate-200" />
       <WindowSection />
       <hr className="border-slate-200" />
@@ -145,7 +174,7 @@ function PushSection() {
   return (
     <div>
       <h4 className="mb-1 text-sm font-semibold">Push (коли додаток закритий)</h4>
-      <p className="mb-3 text-sm text-slate-500">За 5 хв до початку й сигнали таймера, навіть коли додаток закрито.</p>
+      <p className="mb-3 text-sm text-slate-500">Нагадування й сигнали таймера, навіть коли додаток закрито.</p>
       {!pushConfigured ? <p className="text-sm text-amber-700">Не налаштовано: збірка без адреси сервера push (VITE_PUSH_URL), див. README.</p>
         : !pushSupported() ? <p className="text-sm text-amber-700">Тут push недоступний. На iPhone спершу додайте додаток «На екран Додому» (iOS 16.4+) і відкрийте його з іконки.</p>
         : (

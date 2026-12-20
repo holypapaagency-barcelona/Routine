@@ -1,8 +1,25 @@
 import type { Occurrence } from '../types';
 import { timeToMin } from './date';
 
-/** За скільки хвилин до початку приходить кожне нагадування (у додатку, push, календар). */
+/** Типово: за скільки хвилин до початку приходить кожне нагадування (у додатку, push, календар). */
 export const REMIND_LEAD_MIN = 5;
+/** Найбільше значення «Нагадати за» (доба). */
+export const MAX_LEAD_MIN = 1440;
+/** Коректне «Нагадати за»: ціле число хвилин 0…MAX_LEAD_MIN. */
+export const validLead = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= MAX_LEAD_MIN;
+
+const LEAD_KEY = 'routine.remind.lead';
+/** «Нагадати за» на цьому пристрої (копія з Worker; типове, якщо ще немає). */
+export function loadLead(): number {
+  try { const n = Number(localStorage.getItem(LEAD_KEY) ?? NaN); return validLead(n) ? n : REMIND_LEAD_MIN; } catch { return REMIND_LEAD_MIN; }
+}
+/** Зберегти «Нагадати за» на цьому пристрої й повідомити usePushSync (перебудувати розклад). */
+export function storeLead(n: number): void {
+  try { localStorage.setItem(LEAD_KEY, String(n)); } catch { /* сховище недоступне: діє до перезапуску */ }
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(LEAD_EVENT));
+}
+/** Подія зміни «Нагадати за». */
+export const LEAD_EVENT = 'routine-lead';
 /** Щоденне нагадування обрати рутини на день (push лише на телефон, дотик відкриває Routine → День зі списком). */
 export const PICKS_REMIND_TIME = '11:00';
 /** Нагадування обрати рутини: увімкнено й о котрій. */
@@ -16,14 +33,14 @@ export const GRACE_MIN = 60;
 
 /**
  * Чиста функція: яким сьогоднішнім невиконаним справам із часом пора нагадати зараз?
- * Пора = момент нагадування (початок − REMIND_LEAD_MIN) настав, а початок + GRACE_MIN ще ні. `remindBefore: null` вимикає нагадування.
+ * Пора = момент нагадування (початок − `lead` хв) настав, а початок + GRACE_MIN ще ні. `remindBefore: null` вимикає нагадування.
  */
-export function dueReminders(todayOccs: Occurrence[], nowMin: number, fired: ReadonlySet<string>): Occurrence[] {
+export function dueReminders(todayOccs: Occurrence[], nowMin: number, fired: ReadonlySet<string>, lead = REMIND_LEAD_MIN): Occurrence[] {
   return todayOccs.filter((o) => {
     if (o.ghost || o.status !== 'pending' || !o.time || o.item.remindBefore === null) return false;
     if (fired.has(reminderId(o))) return false;
     const start = timeToMin(o.time);
-    return nowMin >= start - REMIND_LEAD_MIN && nowMin <= start + GRACE_MIN;
+    return nowMin >= start - lead && nowMin <= start + GRACE_MIN;
   });
 }
 

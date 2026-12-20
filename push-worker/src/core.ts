@@ -21,6 +21,12 @@ export function validPrefs(raw: unknown): PicksPrefs | null {
   return r && typeof r.on === 'boolean' && typeof r.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(r.time) ? { on: r.on, time: r.time } : null;
 }
 
+/** «Нагадати за» (хв до початку), спільне для всіх пристроїв: ціле 0…1440; інакше null. */
+export function validLead(raw: unknown): number | null {
+  const n = (raw as { lead?: unknown } | null)?.lead;
+  return Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 1440 ? (n as number) : null;
+}
+
 /** Запізнілі більш ніж на стільки push не надсилаємо. */
 export const LATE_MS = 10 * 60_000;
 /** Інтервал повторних сигналів таймера після завершення часу. */
