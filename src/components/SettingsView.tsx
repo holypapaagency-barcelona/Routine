@@ -27,8 +27,8 @@ function SyncSection() {
   const s = useSync();
   const [id, setId] = useState(s.clientId);
   return (
-    <section className="rounded-2xl bg-surface p-4 shadow-sm">
-      <h3 className="mb-1 font-semibold">Синхронізація (Google Drive)</h3>
+    <details className="group pb-2">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 font-semibold [&::-webkit-details-marker]:hidden"><span>☁️ Google Drive (синхронізація)</span><span className="text-slate-400 transition-transform group-open:rotate-90" aria-hidden>›</span></summary>
       <p className="mb-3 text-sm text-slate-500">Усі пристрої, де ви увійшли в один акаунт Google, працюють з однією базою. Дані лежать у прихованій папці додатка на вашому Drive.</p>
       {s.enabled ? (
         <>
@@ -47,7 +47,7 @@ function SyncSection() {
           <p className="mt-2 text-xs text-slate-400">Як отримати Client ID — у README (розділ «Синхронізація»). Той самий ID вводиться на кожному пристрої.</p>
         </>
       )}
-    </section>
+    </details>
   );
 }
 
@@ -171,8 +171,8 @@ function CalendarSection() {
   const c = useCalendar();
   const text = { off: 'Вимкнено', idle: 'Синхронізовано', syncing: 'Оновлення календаря…', 'needs-auth': 'Потрібен вхід у Google', offline: 'Немає мережі', error: 'Помилка' } as const;
   return (
-    <section className="rounded-2xl bg-surface p-4 shadow-sm">
-      <h3 className="mb-1 font-semibold">Google Календар</h3>
+    <details className="group pb-2">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 font-semibold [&::-webkit-details-marker]:hidden"><span>📅 Google Календар</span><span className="text-slate-400 transition-transform group-open:rotate-90" aria-hidden>›</span></summary>
       <p className="mb-3 text-sm text-slate-500">Справи з Routine VdM зʼявляються в основному календарі вашого акаунта (колір за категорією, сповіщення — від Routine VdM, календар їх не дублює). Повна двостороння синхронізація: зміни справ у Routine потрапляють у календар, а перенесення, редагування та видалення в календарі — у Routine. Нові події календаря зʼявляються як разові справи. Автоматична перевірка кожні 5 хв, поки додаток відкритий (кнопка «↻» — вручну).</p>
       {c.cfg.enabled ? (
         <>
@@ -192,7 +192,7 @@ function CalendarSection() {
       ) : (
         <Btn variant="primary" onClick={c.enable}>Підключити Google Календар</Btn>
       )}
-    </section>
+    </details>
   );
 }
 
@@ -207,8 +207,8 @@ function TrelloSection() {
   const text = { off: 'Вимкнено', idle: 'Синхронізовано', syncing: 'Синхронізація…', 'needs-auth': 'Ключ або токен недійсні', offline: 'Немає мережі', error: 'Помилка' } as const;
   const input = 'mb-2 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-indigo-500';
   return (
-    <section className="rounded-2xl bg-surface p-4 shadow-sm">
-      <h3 className="mb-1 font-semibold">Trello</h3>
+    <details className="group pb-2">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 font-semibold [&::-webkit-details-marker]:hidden"><span>📋 Trello</span><span className="text-slate-400 transition-transform group-open:rotate-90" aria-hidden>›</span></summary>
       <p className="mb-3 text-sm text-slate-500">Картки з терміном зʼявляються як справи (з нагадуваннями), позначка «виконано» і перенесення синхронізуються в обидва боки. Прострочені картки нагадують раз на день. Додаток нічого не видаляє й не архівує в Trello.</p>
       {t.cfg.enabled ? (
         <>
@@ -255,7 +255,7 @@ function TrelloSection() {
           <p className="mt-2 text-xs text-slate-400">Ключ і токен зберігаються лише в цьому браузері; на кожному пристрої вводяться окремо. Відкликати доступ: Trello → Settings → Applications.</p>
         </>
       )}
-    </section>
+    </details>
   );
 }
 
@@ -269,6 +269,20 @@ function ThemeSection() {
         {([['light', '☀️ Світла'], ['dark', '🌙 Темна']] as const).map(([id, label]) => (
           <button key={id} aria-pressed={theme === id} onClick={() => pick(id)} className={`min-h-11 flex-1 rounded-lg text-sm ${theme === id ? 'bg-surface font-semibold shadow-sm' : 'text-slate-500'}`}>{label}</button>
         ))}
+      </div>
+    </section>
+  );
+}
+
+/** Інтеграції списком: Google Drive, Календар, Trello — кожна розгортається по дотику. */
+function IntegrationsSection() {
+  return (
+    <section className="rounded-2xl bg-surface px-4 py-2 shadow-sm">
+      <h3 className="pt-2 font-semibold">🔗 Інтеграції</h3>
+      <div className="divide-y divide-slate-200">
+        <SyncSection />
+        <CalendarSection />
+        <TrelloSection />
       </div>
     </section>
   );
@@ -302,11 +316,9 @@ export function SettingsView() {
     <div className="mx-auto flex max-w-2xl flex-col gap-4">
       {persistError && <div className="rounded-2xl bg-rose-50 p-3 text-sm text-rose-700">Не вдалося зберегти дані у браузері (сховище заповнене або вимкнене). Зробіть експорт у JSON.</div>}
       <ThemeSection />
-      <SyncSection />
       <NotificationsSection />
       <PicksReminderSection />
-      <CalendarSection />
-      <TrelloSection />
+      <IntegrationsSection />
       <section className="rounded-2xl bg-surface p-4 shadow-sm">
         <h3 className="mb-2 font-semibold">Дані</h3>
         <p className="mb-3 text-sm text-slate-500">Копія зберігається локально в цьому браузері й працює офлайн. Резервна копія — експорт/імпорт JSON.</p>
