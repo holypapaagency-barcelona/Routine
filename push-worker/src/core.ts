@@ -111,3 +111,18 @@ export function validEntries(raw: unknown): Entry[] | null {
   const ok = raw.every((e) => e && typeof e.id === 'string' && Number.isFinite(e.at) && typeof e.title === 'string' && typeof e.body === 'string' && typeof e.key === 'string' && typeof e.tag === 'string' && (e.to === undefined || e.to === 'phone'));
   return ok ? (raw as Entry[]) : null;
 }
+
+/** Тихий режим: сповіщення лише з 08:00 до 23:30 за місцевим часом пристрою (`tz`), з 23:30 до 08:00 — жодних. */
+export const QUIET_FROM_MIN = 23 * 60 + 30;
+export const QUIET_TO_MIN = 8 * 60;
+/** Пояс за замовчуванням для підписок, що ще не повідомили свій. */
+export const DEFAULT_TZ = 'Europe/Madrid';
+
+export function isQuiet(ms: number, tz: string = DEFAULT_TZ): boolean {
+  let min: number;
+  try {
+    const p = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: tz }).formatToParts(new Date(ms));
+    min = Number(p.find((x) => x.type === 'hour')?.value) * 60 + Number(p.find((x) => x.type === 'minute')?.value);
+  } catch { return isQuiet(ms, DEFAULT_TZ); }
+  return min >= QUIET_FROM_MIN || min < QUIET_TO_MIN;
+}

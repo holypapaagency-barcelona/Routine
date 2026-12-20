@@ -76,7 +76,7 @@ export async function registerSubscription(): Promise<void> {
     const { publicKey } = (await (await fetch(`${PUSH_URL}/config`)).json()) as { publicKey: string };
     sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(publicKey) });
   }
-  await call('POST', '/subscribe', { subscription: sub.toJSON(), device: isPhoneDevice() ? 'phone' : 'desktop' });
+  await call('POST', '/subscribe', { subscription: sub.toJSON(), device: isPhoneDevice() ? 'phone' : 'desktop', tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
 }
 
 export async function disablePush(): Promise<void> {

@@ -1,8 +1,8 @@
 import { buildPushPayload, type PushSubscription } from '@block65/webcrypto-web-push';
-import { dueEntries, validPrefs, wantsMessage, labMessages, pruneSent, sha256Hex, removeTimer, timersTick, toMessage, upsertTimer, validEntries, validInfusions, validLab, type Entry, type LabInfusion, type LabItem, type Message, type TimerState } from './core';
+import { DEFAULT_TZ, isQuiet, dueEntries, validPrefs, wantsMessage, labMessages, pruneSent, sha256Hex, removeTimer, timersTick, toMessage, upsertTimer, validEntries, validInfusions, validLab, type Entry, type LabInfusion, type LabItem, type Message, type TimerState } from './core';
 
 /** Збережена підписка + тип пристрою. */
-type Sub = PushSubscription & { device?: string };
+type Sub = PushSubscription & { device?: string; tz?: string };
 
 interface Env {
   STATE: KVNamespace;
@@ -53,7 +53,10 @@ async function notifierAuthorized(env: Env, req: Request): Promise<boolean> {
 /** Надсилає повідомлення всім підпискам; мертві (404/410) видаляє. */
 async function broadcast(env: Env, messages: Message[]): Promise<void> {
   if (!messages.length) return;
-  const subs = await get<Sub[]>(env, 'subs', []);
+  const all = await get<Sub[]>(env, 'subs', []);
+  const nowMs = Date.now();
+  // Тихий режим 23:30–08:00 (за поясом пристрою): повідомлення в цей час не надсилаються і не відкладаються.
+  const subs = all.filter((s) => !isQuiet(nowMs, s.tz ?? DEFAULT_TZ));
   const vapid = { subject: env.VAPID_SUBJECT, publicKey: env.VAPID_PUBLIC, privateKey: env.VAPID_PRIVATE };
   const dead = new Set<string>();
   await Promise.all(subs.flatMap((s) => messages.filter((m) => wantsMessage(m, s)).map(async (m) => {
@@ -65,7 +68,7 @@ async function broadcast(env: Env, messages: Message[]): Promise<void> {
       if (r.status === 404 || r.status === 410) dead.add(s.endpoint);
     } catch (e) { console.log('push error', String(e)); }
   })));
-  if (dead.size) await put(env, 'subs', subs.filter((s) => !dead.has(s.endpoint)));
+  if (dead.size) await put(env, 'subs', all.filter((s) => !dead.has(s.endpoint)));
 }
 
 /** Усі запущені таймери (їх може бути кілька). Старий єдиний `timer` читаємо як список із одного. */
@@ -118,7 +121,8 @@ export default {
       if (!s?.endpoint?.startsWith('https://') || !s.keys?.p256dh || !s.keys.auth) return json(env, req, { error: 'bad subscription' }, 400);
       const subs = (await get<Sub[]>(env, 'subs', [])).filter((x) => x.endpoint !== s.endpoint);
       const device = body?.device === 'phone' ? 'phone' : 'desktop';
-      await put(env, 'subs', [...subs, { ...s, device }]);
+      const tz = typeof body?.tz === 'string' && body.tz.length < 64 ? body.tz : undefined;
+      await put(env, 'subs', [...subs, { ...s, device, ...(tz ? { tz } : {}) }]);
       return json(env, req, { ok: true, devices: subs.length + 1 });
     }
     if (pathname === '/prefs' && req.method === 'GET') return json(env, req, await get(env, 'prefs', null));

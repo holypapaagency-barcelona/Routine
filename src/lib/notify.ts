@@ -1,3 +1,4 @@
+import { isQuiet } from './quiet';
 const ICON = `${import.meta.env.BASE_URL}pwa-192.png`;
 export type Perm = 'granted' | 'denied' | 'default' | 'unsupported';
 
@@ -16,7 +17,7 @@ export async function requestPermission(): Promise<Perm> {
 export interface NotifyExtra { key?: string; actions?: { action: string; title: string }[]; ring?: boolean }
 
 export async function systemNotify(title: string, body: string, tag: string, extra: NotifyExtra = {}): Promise<boolean> {
-  if (permission() !== 'granted') return false;
+  if (permission() !== 'granted' || isQuiet(Date.now())) return false; // тихий режим 23:30–08:00
   try {
     const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : undefined;
     const opts = { body, tag, icon: ICON, badge: ICON, data: { key: extra.key }, ...(extra.ring ? { renotify: true, requireInteraction: true, vibrate: [400, 150, 400, 150, 400] } : {}) };

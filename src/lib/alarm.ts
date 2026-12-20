@@ -1,3 +1,4 @@
+import { isQuiet } from './quiet';
 let ctx: AudioContext | undefined;
 
 /** Call from a user gesture (Start tap): mobile browsers only allow sound after that. */
@@ -12,6 +13,7 @@ export function unlockAudio() {
 
 /** Three-beep signal + vibration. */
 export function ringAlarm() {
+  if (isQuiet(Date.now())) return; // тихий режим 23:30–08:00
   try { navigator.vibrate?.([400, 150, 400, 150, 400]); } catch { /* ignore */ }
   const c = ctx;
   if (!c) return;

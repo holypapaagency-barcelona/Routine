@@ -1,5 +1,7 @@
 # routine-vdm-push — Web Push для Routine VdM
 
+**Тихий режим:** з 23:30 до 08:00 (пояс підписки, `tz` у `/subscribe`) Worker нічого не надсилає.
+
 Cloudflare Worker: приймає від застосунку розклад нагадувань і таймер, щохвилини (cron `* * * * *`) надсилає Web Push на підписані пристрої (iPhone/Apple Watch, Mac, Android). Адреса: `https://routine-vdm-push.routine-vdm-push.workers.dev`.
 
 ## API (усе, крім `/health` і `/config`, потребує `Authorization: Bearer <Google access token власника>`)
